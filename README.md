@@ -59,7 +59,16 @@ cd server
 npm test
 ```
 
-Setup for the other components will be added as they land.
+### Mobile app
+
+Needs Flutter. To run it in a browser, without Android Studio:
+
+```bash
+cd app
+flutter run -d web-server --web-port 8080
+```
+
+Open http://localhost:8080 and allow location access.
 
 ## Credits and licences
 
@@ -71,5 +80,9 @@ Setup for the other components will be added as they land.
 | [Zod](https://zod.dev) | Input validation | MIT |
 | [dotenv](https://github.com/motdotla/dotenv) | Configuration | BSD-2-Clause |
 | [Leaflet](https://leafletjs.com) | Dashboard map | BSD-2-Clause |
+| [Flutter](https://flutter.dev) | Mobile app | BSD-3-Clause |
+| [flutter_map](https://pub.dev/packages/flutter_map) | App map | BSD-3-Clause |
+| [latlong2](https://pub.dev/packages/latlong2) | App coordinates | Apache-2.0 |
+| [geolocator](https://pub.dev/packages/geolocator) | App location | MIT |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |
