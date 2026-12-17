@@ -1,4 +1,5 @@
 import { config } from './config.js';
+import { snapToRoad } from './roads.js';
 
 const vehicles = new Map();
 
@@ -9,7 +10,7 @@ export function updateVehicle({ vehicleId, lat, lng, speedKmh, heading }) {
     lng,
     speedKmh,
     heading,
-    roadId: null,
+    roadId: snapToRoad({ lat, lng })?.roadId ?? null,
     routeId: null,
     updatedAt: new Date().toISOString(),
   });
