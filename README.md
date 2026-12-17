@@ -42,7 +42,11 @@ npm install
 npm start
 ```
 
-This drives 20 cars along the demo road. The server logs their positions.
+This drives 20 cars along the demo road.
+
+### Dashboard
+
+The server also serves the dashboard. Open http://localhost:3000 to see the cars moving on a live map.
 
 Setup for the other components will be added as they land.
 
@@ -55,5 +59,6 @@ Setup for the other components will be added as they land.
 | [Turf.js](https://turfjs.org) | Distances and positions along the road | MIT |
 | [Zod](https://zod.dev) | Input validation | MIT |
 | [dotenv](https://github.com/motdotla/dotenv) | Configuration | BSD-2-Clause |
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Road data, © OpenStreetMap contributors | ODbL 1.0 |
+| [Leaflet](https://leafletjs.com) | Dashboard map | BSD-2-Clause |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |

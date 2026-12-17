@@ -1,0 +1,25 @@
+import { config } from './config.js';
+
+const vehicles = new Map();
+
+export function updateVehicle({ vehicleId, lat, lng, speedKmh, heading }) {
+  vehicles.set(vehicleId, {
+    vehicleId,
+    lat,
+    lng,
+    speedKmh,
+    heading,
+    roadId: null,
+    routeId: null,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+// Forgets vehicles that have gone quiet, then returns the rest.
+export function getActiveVehicles() {
+  const oldest = Date.now() - config.vehicleTimeoutMs;
+  for (const [vehicleId, vehicle] of vehicles) {
+    if (Date.parse(vehicle.updatedAt) < oldest) vehicles.delete(vehicleId);
+  }
+  return [...vehicles.values()];
+}

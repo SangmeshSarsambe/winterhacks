@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
 import { config } from './config.js';
@@ -12,6 +13,8 @@ const io = new Server(httpServer, { cors: { origin: '*' } });
 app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });
+
+app.use(express.static(fileURLToPath(new URL('../../dashboard', import.meta.url))));
 
 registerGateway(io);
 
