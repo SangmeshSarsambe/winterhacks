@@ -48,6 +48,15 @@ This drives 20 cars along the demo road.
 
 The server also serves the dashboard. Open http://localhost:3000 to see the cars moving on a live map.
 
+Enter a car number and press **Crash** or **Hard brake**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** starts again.
+
+### Tests
+
+```bash
+cd server
+npm test
+```
+
 Setup for the other components will be added as they land.
 
 ## Credits and licences

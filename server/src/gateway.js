@@ -1,17 +1,32 @@
 import { z } from 'zod';
+import { dispatchAlerts, forgetSentAlerts, withAlertLevels } from './alerts.js';
 import { config } from './config.js';
+import { handleDangerEvent } from './events.js';
+import { removeAllHazards } from './hazards.js';
 import { getActiveVehicles, updateVehicle } from './tracker.js';
 
 const DASHBOARDS = 'dashboards';
 
-const locationUpdate = z.object({
+const speed = z.number().min(0);
+const vehicleReport = z.object({
   vehicleId: z.string().min(1),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
-  speedKmh: z.number().min(0),
   heading: z.number().min(0).lt(360),
   timestamp: z.iso.datetime(),
 });
+const locationUpdate = vehicleReport.extend({ speedKmh: speed });
+const hardBrake = vehicleReport.extend({ speedBefore: speed, speedAfter: speed });
+const crash = vehicleReport.extend({ peakG: z.number().min(0), speedBefore: speed });
+
+const carNumber = z.number().int().min(1);
+const simCommand = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('crash'), carNumber }),
+  z.object({ action: z.literal('hardBrake'), carNumber }),
+  z.object({ action: z.literal('reset') }),
+]);
+
+const vehicleRoom = (vehicleId) => `vehicle:${vehicleId}`;
 
 // Runs the handler only when the payload matches the schema (see shared/events.md).
 function onValid(socket, event, schema, handler) {
@@ -27,6 +42,8 @@ function onValid(socket, event, schema, handler) {
 }
 
 export function registerGateway(io) {
+  const sendAlert = (vehicleId, alert) => io.to(vehicleRoom(vehicleId)).emit('alert:ahead', alert);
+
   io.on('connection', (socket) => {
     console.log(`[gateway] connected ${socket.id}`);
     socket.on('disconnect', () => console.log(`[gateway] disconnected ${socket.id}`));
@@ -37,14 +54,37 @@ export function registerGateway(io) {
     });
 
     onValid(socket, 'location:update', locationUpdate, (update) => {
-      updateVehicle(update);
+      socket.join(vehicleRoom(update.vehicleId));
+      const vehicle = updateVehicle(update);
       console.log(
         `[gateway] ${update.vehicleId} at ${update.lat},${update.lng} ${update.speedKmh} km/h heading ${update.heading}`,
       );
+      // Checked on every update so vehicles that arrive later are warned too.
+      dispatchAlerts([vehicle], sendAlert);
+    });
+
+    onValid(socket, 'event:hardBrake', hardBrake, (report) =>
+      handleDangerEvent('event:hardBrake', report, { io, sendAlert }),
+    );
+    onValid(socket, 'event:crash', crash, (report) =>
+      handleDangerEvent('event:crash', report, { io, sendAlert }),
+    );
+
+    onValid(socket, 'sim:command', simCommand, (command) => {
+      if (!socket.rooms.has(DASHBOARDS)) {
+        console.warn(`[gateway] dropped sim:command from ${socket.id}: not a dashboard`);
+        return;
+      }
+      if (command.action === 'reset') {
+        forgetSentAlerts();
+        for (const hazardId of removeAllHazards()) io.emit('hazard:cleared', { hazardId });
+      }
+      io.except(DASHBOARDS).emit('sim:command', command);
+      console.log(`[gateway] sim:command ${JSON.stringify(command)}`);
     });
   });
 
   setInterval(() => {
-    io.to(DASHBOARDS).emit('vehicles:snapshot', { vehicles: getActiveVehicles() });
+    io.to(DASHBOARDS).emit('vehicles:snapshot', { vehicles: withAlertLevels(getActiveVehicles()) });
   }, config.snapshotIntervalMs);
 }

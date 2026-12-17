@@ -121,7 +121,7 @@ No payload. The server adds the socket to the `dashboards` Socket.IO room. Send 
 
 ### `vehicles:snapshot`
 
-Sent only to the `dashboards` room, on a fixed timer of about once per second. It is never triggered by a `location:update`. `vehicles` is a list of [VehicleState](#vehiclestate).
+Sent only to the `dashboards` room, on a fixed timer of about once per second. It is never triggered by a `location:update`. `vehicles` is a list of [VehicleState](#vehiclestate), each with one extra field, `alertLevel`: the most serious alert level that applies to the vehicle right now, or `null`.
 
 ```json
 { "vehicles": [] }

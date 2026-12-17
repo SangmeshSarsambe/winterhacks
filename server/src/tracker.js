@@ -4,7 +4,7 @@ import { snapToRoad } from './roads.js';
 const vehicles = new Map();
 
 export function updateVehicle({ vehicleId, lat, lng, speedKmh, heading }) {
-  vehicles.set(vehicleId, {
+  const vehicle = {
     vehicleId,
     lat,
     lng,
@@ -13,7 +13,9 @@ export function updateVehicle({ vehicleId, lat, lng, speedKmh, heading }) {
     roadId: snapToRoad({ lat, lng })?.roadId ?? null,
     routeId: null,
     updatedAt: new Date().toISOString(),
-  });
+  };
+  vehicles.set(vehicleId, vehicle);
+  return vehicle;
 }
 
 // Forgets vehicles that have gone quiet, then returns the rest.

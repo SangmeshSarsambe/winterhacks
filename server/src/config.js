@@ -15,4 +15,11 @@ export const config = {
     dense: 1000,
     very_dense: 1500,
   },
+  reminderDistanceM: 2000,
+  defaultVisibility: process.env.DEFAULT_VISIBILITY ?? 'dense',
+
+  hazardLifetimeMs: {
+    stopped: 10 * 60 * 1000,
+    crash: 60 * 60 * 1000,
+  },
 };
