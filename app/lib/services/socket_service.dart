@@ -14,6 +14,9 @@ class SocketService {
       ..connect();
   }
 
+  /// Listens for a server event. Call after [connect].
+  void on(String event, void Function(dynamic data) handler) => _socket?.on(event, handler);
+
   /// Sends only while connected, so old positions are never delivered late.
   void send(String event, Map<String, Object?> payload) {
     if (connected.value) _socket?.emit(event, payload);

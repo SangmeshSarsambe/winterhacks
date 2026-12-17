@@ -1,26 +1,131 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../services/alert_controller.dart';
 import '../services/trip_controller.dart';
+import '../widgets/hazard_marker.dart';
 
 class HomeMapScreen extends StatefulWidget {
-  const HomeMapScreen({super.key, required this.trip});
+  const HomeMapScreen({super.key, required this.trip, required this.alerts});
 
   final TripController trip;
+  final AlertController alerts;
 
   @override
   State<HomeMapScreen> createState() => _HomeMapScreenState();
 }
 
-class _HomeMapScreenState extends State<HomeMapScreen> {
+class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProviderStateMixin {
   final _mapController = MapController();
+  bool _mapReady = false;
+
+  /// Off once the driver drags the map, until they press the centre button.
+  bool _following = true;
+
+  // Positions arrive about once a second. The car slides from one to the next.
+  late final Ticker _ticker = createTicker(_onFrame);
+  final _carPosition = ValueNotifier<LatLng?>(null);
+  LatLng? _slideFrom;
+  LatLng? _slideTo;
+  Duration _slideStart = Duration.zero;
+  Duration _now = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.trip.addListener(_onTripChanged);
+    _onTripChanged();
+  }
 
   @override
   void dispose() {
+    widget.trip.removeListener(_onTripChanged);
+    _ticker.dispose();
+    _carPosition.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  void _onTripChanged() {
+    final trip = widget.trip;
+    if (trip.tripActive && !_ticker.isActive) {
+      _following = true;
+      _now = _slideStart = Duration.zero;
+      _ticker.start();
+    } else if (!trip.tripActive && _ticker.isActive) {
+      _ticker.stop();
+      _carPosition.value = _slideTo;
+    }
+
+    final next = switch (trip.position) {
+      final position? => LatLng(position.latitude, position.longitude),
+      null => null,
+    };
+    if (next == _slideTo) return;
+    final shown = _carPosition.value;
+    final isNear =
+        shown != null && next != null && const Distance().distance(shown, next) < AppConfig.maxSlideM;
+    final canSlide = _ticker.isActive && isNear;
+    _slideFrom = canSlide ? shown : next;
+    _slideTo = next;
+    _slideStart = _now;
+    if (!canSlide) _carPosition.value = next;
+
+    // Somewhere else entirely, such as after switching demo drive: show it at once.
+    if (next != null && !isNear && _mapReady) {
+      _following = true;
+      _mapController.move(next, AppConfig.mapZoom);
+    }
+  }
+
+  void _onFrame(Duration elapsed) {
+    _now = elapsed;
+    final from = _slideFrom;
+    final to = _slideTo;
+    if (from == null || to == null) return;
+    final progress = (elapsed - _slideStart).inMicroseconds / AppConfig.locationSendInterval.inMicroseconds;
+    final car = _between(from, to, progress.clamp(0, 1));
+    _carPosition.value = car;
+    if (_following && _mapReady) _moveCameraTowards(car);
+  }
+
+  /// Follows the car, zooming out to include the crash while an alert shows.
+  void _moveCameraTowards(LatLng car) {
+    final camera = _mapController.camera;
+    var center = car;
+    var zoom = AppConfig.mapZoom;
+    if (widget.alerts.currentHazard case final hazard?) {
+      final fitted = CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints([car, hazard.position]),
+        padding: const EdgeInsets.fromLTRB(60, 140, 60, 60), // clear of the alert banner
+        maxZoom: AppConfig.mapZoom,
+      ).fit(camera);
+      center = fitted.center;
+      zoom = fitted.zoom;
+    }
+    _mapController.move(
+      _between(camera.center, center, AppConfig.cameraEasing),
+      lerpDouble(camera.zoom, zoom, AppConfig.cameraEasing)!,
+    );
+  }
+
+  /// A reopened map keeps its old view, so always start at the car.
+  void _onMapReady() {
+    _mapReady = true;
+    if (_carPosition.value case final car?) _mapController.move(car, AppConfig.mapZoom);
+  }
+
+  static LatLng _between(LatLng a, LatLng b, double t) =>
+      LatLng(lerpDouble(a.latitude, b.latitude, t)!, lerpDouble(a.longitude, b.longitude, t)!);
+
+  void _centreOnCar(LatLng position) {
+    _following = true;
+    if (!_ticker.isActive) _mapController.move(position, AppConfig.mapZoom);
   }
 
   @override
@@ -34,6 +139,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       null => null,
     };
     final showMap = position != null && trip.error == null;
+    if (!showMap) _mapReady = false;
     return Scaffold(
       appBar: AppBar(title: const Text('Dhundh Kavach')),
       body: switch ((trip.error, position)) {
@@ -44,30 +150,55 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       floatingActionButton: showMap
           ? FloatingActionButton(
               tooltip: 'Centre on my position',
-              onPressed: () => _mapController.move(position, AppConfig.mapZoom),
+              onPressed: () => _centreOnCar(position),
               child: const Icon(Icons.my_location),
             )
           : null,
-      bottomNavigationBar: showMap || trip.tripActive ? _TripPanel(trip: trip) : null,
+      bottomNavigationBar: _TripPanel(trip: trip, canStart: showMap),
     );
   }
 
   Widget _buildMap(LatLng position) {
     return FlutterMap(
       mapController: _mapController,
-      options: MapOptions(initialCenter: position, initialZoom: AppConfig.mapZoom),
+      options: MapOptions(
+        initialCenter: position,
+        initialZoom: AppConfig.mapZoom,
+        onMapReady: _onMapReady,
+        onPositionChanged: (_, hasGesture) {
+          if (hasGesture) _following = false;
+        },
+      ),
       children: [
         TileLayer(urlTemplate: AppConfig.tileUrl, userAgentPackageName: AppConfig.userAgent),
-        CircleLayer(
-          circles: [
-            CircleMarker(
-              point: position,
-              radius: 10,
-              color: Colors.blue,
-              borderColor: Colors.white,
-              borderStrokeWidth: 3,
-            ),
-          ],
+        ListenableBuilder(
+          listenable: widget.alerts,
+          builder: (context, _) => MarkerLayer(
+            markers: [
+              for (final hazard in widget.alerts.hazards.values)
+                Marker(
+                  key: ValueKey(hazard.hazardId),
+                  point: hazard.position,
+                  width: HazardMarker.size,
+                  height: HazardMarker.size,
+                  child: const HazardMarker(),
+                ),
+            ],
+          ),
+        ),
+        ValueListenableBuilder(
+          valueListenable: _carPosition,
+          builder: (context, car, _) => CircleLayer(
+            circles: [
+              CircleMarker(
+                point: car ?? position,
+                radius: 10,
+                color: Colors.blue,
+                borderColor: Colors.white,
+                borderStrokeWidth: 3,
+              ),
+            ],
+          ),
         ),
         SimpleAttributionLayer.singleLink(
           text: '© OpenStreetMap contributors',
@@ -103,9 +234,10 @@ class _LocationError extends StatelessWidget {
 }
 
 class _TripPanel extends StatelessWidget {
-  const _TripPanel({required this.trip});
+  const _TripPanel({required this.trip, required this.canStart});
 
   final TripController trip;
+  final bool canStart;
 
   @override
   Widget build(BuildContext context) {
@@ -122,9 +254,14 @@ class _TripPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(status, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
+            SwitchListTile(
+              title: const Text('Demo drive'),
+              subtitle: const Text('Pretend to drive on the demo road'),
+              value: trip.demoDrive,
+              onChanged: trip.tripActive ? null : trip.setDemoDrive,
+            ),
             FilledButton(
-              onPressed: trip.tripActive ? trip.endTrip : trip.startTrip,
+              onPressed: trip.tripActive ? trip.endTrip : (canStart ? trip.startTrip : null),
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
               child: Text(trip.tripActive ? 'End trip' : 'Start trip'),
             ),

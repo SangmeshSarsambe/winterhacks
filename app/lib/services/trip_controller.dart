@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../config.dart';
+import 'demo_location_service.dart';
 import 'location_service.dart';
 import 'socket_service.dart';
 
@@ -20,6 +21,7 @@ class TripController extends ChangeNotifier {
   Position? position;
   String? error;
   bool tripActive = false;
+  bool demoDrive = false;
   bool get connected => socketService.connected.value;
 
   StreamSubscription<Position>? _subscription;
@@ -30,9 +32,15 @@ class TripController extends ChangeNotifier {
     error = null;
     notifyListeners();
     await _subscription?.cancel();
-    _subscription = locationService
-        .watchPosition(keepAliveInBackground: tripActive)
+    _subscription = (demoDrive ? DemoLocationService() : locationService)
+        .watchPosition(tripActive: tripActive)
         .listen(_onPosition, onError: _onError);
+  }
+
+  Future<void> setDemoDrive(bool enabled) async {
+    demoDrive = enabled;
+    position = null; // the old one belongs to the other mode
+    await watchPosition();
   }
 
   Future<void> startTrip() async {

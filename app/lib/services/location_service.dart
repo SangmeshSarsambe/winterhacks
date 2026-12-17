@@ -14,9 +14,9 @@ class LocationException implements Exception {
 class LocationService {
   /// Asks for permission if needed, then streams the phone's position.
   ///
-  /// With [keepAliveInBackground], Android keeps streaming with the screen off,
+  /// During a trip, Android keeps streaming with the screen off,
   /// using a foreground service with a visible notification.
-  Stream<Position> watchPosition({bool keepAliveInBackground = false}) async* {
+  Stream<Position> watchPosition({required bool tripActive}) async* {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationException('Location is turned off. Turn it on and try again.');
     }
@@ -32,8 +32,7 @@ class LocationService {
       );
     }
 
-    final useForegroundService =
-        keepAliveInBackground && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final useForegroundService = tripActive && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     if (useForegroundService) await Permission.notification.request();
 
     yield* Geolocator.getPositionStream(

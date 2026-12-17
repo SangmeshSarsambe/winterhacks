@@ -48,7 +48,7 @@ This drives 20 cars along the demo road.
 
 The server also serves the dashboard. Open http://localhost:3000 to see the cars moving on a live map.
 
-Enter a car number and press **Crash** or **Hard brake**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** starts again.
+Click a car on the map, or pick it from the list, then press **Crash it** or **Brake it hard**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** starts again.
 
 Change **Visibility** to see the fog-aware warning distance: the thicker the fog, the further back cars are warned.
 
@@ -70,6 +70,12 @@ flutter run -d web-server --web-port 8080
 
 Open http://localhost:8080, allow location access and press **Start trip**. With the server running, you appear on the dashboard.
 
+To get a warning without driving, with the simulator running:
+
+1. In the app, turn on **Demo drive**.
+2. On the dashboard, press **Reset**, then press **Start trip** in the app straight away.
+3. On the dashboard, crash car 5. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map.
+
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
 
 ## Credits and licences
@@ -89,5 +95,8 @@ If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<ad
 | [socket_io_client](https://pub.dev/packages/socket_io_client) | App live connection | MIT |
 | [shared_preferences](https://pub.dev/packages/shared_preferences) | App local storage | BSD-3-Clause |
 | [permission_handler](https://pub.dev/packages/permission_handler) | App permissions | MIT |
+| [flutter_tts](https://pub.dev/packages/flutter_tts) | App voice alerts | MIT |
+| [vibration](https://pub.dev/packages/vibration) | App vibration | BSD-2-Clause |
+| [audioplayers](https://pub.dev/packages/audioplayers) | App alert sounds | MIT |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |

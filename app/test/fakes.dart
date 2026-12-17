@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dhundh_kavach/models/hazard_alert.dart';
+import 'package:dhundh_kavach/services/announcer.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
 import 'package:dhundh_kavach/services/socket_service.dart';
 import 'package:geolocator/geolocator.dart';
@@ -10,7 +12,7 @@ class FakeLocationService extends LocationService {
   final List<Stream<Position>> streams;
 
   @override
-  Stream<Position> watchPosition({bool keepAliveInBackground = false}) {
+  Stream<Position> watchPosition({required bool tripActive}) {
     final source = streams.removeAt(0);
     late final StreamController<Position> controller;
     StreamSubscription<Position>? subscription;
@@ -23,8 +25,22 @@ class FakeLocationService extends LocationService {
   }
 }
 
+class FakeAnnouncer implements Announcer {
+  final messages = <String>[];
+
+  @override
+  Future<void> announce(HazardAlert alert) async => messages.add(alert.message);
+
+  @override
+  Future<void> stop() async {}
+}
+
 class FakeSocketService extends SocketService {
+  final handlers = <String, void Function(dynamic)>{};
   final sent = <(String, Map<String, Object?>)>[];
+
+  @override
+  void on(String event, void Function(dynamic data) handler) => handlers[event] = handler;
 
   @override
   void send(String event, Map<String, Object?> payload) {
@@ -32,8 +48,8 @@ class FakeSocketService extends SocketService {
   }
 }
 
-Position positionWith({double speed = 20, double heading = 170}) => Position(
-  latitude: 28.2,
+Position positionWith({double speed = 20, double heading = 170, double latitude = 28.2}) => Position(
+  latitude: latitude,
   longitude: 77.56,
   timestamp: DateTime(2026, 12, 18),
   accuracy: 5,

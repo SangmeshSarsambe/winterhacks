@@ -85,7 +85,7 @@ Creates a `crash` hazard. `peakG` is the highest accelerometer magnitude, in g.
 
 ### `alert:ahead`
 
-Sent only to the matched vehicle, at most once per hazard per level. The app speaks `message` for `urgent` alerts.
+Sent only to the matched vehicle, at most once per hazard per level. The app plays a sound and speaks `message`.
 
 ```json
 { "hazardId": "h_77", "type": "crash", "distanceM": 400, "message": "Accident 400 m ahead. Slow down.", "severity": "high", "level": "urgent" }
@@ -168,8 +168,8 @@ All must be true:
 | Situation | `level` | App behaviour |
 |---|---|---|
 | On the planned route, over 2 km away | `headsup` | Quiet notification |
-| From 2 km to the warning distance | `reminder` | Notification |
-| Inside the warning distance | `urgent` | Full-screen red, voice and vibration |
+| From 2 km to the warning distance | `reminder` | Yellow banner, sound and voice |
+| Inside the warning distance | `urgent` | Large red banner, sound, voice and vibration |
 
 ### Hazard lifetime
 
