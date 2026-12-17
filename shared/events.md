@@ -1,0 +1,304 @@
+# Socket and REST contract
+
+This file is the source of truth for every message between the app, simulator, dashboard and server. Change it here first, then in code.
+
+## Conventions
+
+| Item | Rule |
+|---|---|
+| Format | JSON |
+| Coordinates | WGS84 decimal degrees, as `lat` and `lng`. GeoJSON uses `[lng, lat]` order |
+| Heading | Degrees clockwise from north, `0` to below `360` |
+| Speed | km/h |
+| Distance | Metres, in fields ending `M` |
+| Time | ISO 8601 UTC string, e.g. `2026-12-18T06:02:11.000Z` |
+| Privacy | Live positions carry only the anonymous `vehicleId`, never a name or phone number |
+| Validation | The server validates every incoming message. Invalid socket messages are logged and dropped; invalid REST bodies get `400` |
+
+### Shared values
+
+| Name | Values |
+|---|---|
+| Hazard `type` | `crash`, `stopped`, `fog`, `report` |
+| `severity` | `high`, `medium`, `low` |
+| Hazard `status` | `active`, `cleared` |
+| Alert `level` | `headsup`, `reminder`, `urgent` |
+| Visibility `category` | `clear`, `moderate`, `dense`, `very_dense` |
+
+## Socket.IO events
+
+### Overview
+
+| Event | Direction | Purpose |
+|---|---|---|
+| `trip:start` | App → Server | Driver starts a trip |
+| `location:update` | App → Server | Position, every 1–2 seconds during a trip |
+| `event:hardBrake` | App → Server | Hard brake detected |
+| `event:crash` | App → Server | Crash detected |
+| `trip:end` | App → Server | Trip finished |
+| `alert:ahead` | Server → App | Warn one vehicle about a hazard ahead |
+| `hazard:new` | Server → All | New or renewed hazard |
+| `hazard:cleared` | Server → All | Hazard cleared or expired |
+| `visibility:set` | Sim/Dashboard → Server | Set visibility (demo control) |
+| `visibility:changed` | Server → All | Current visibility |
+| `dashboard:join` | Dashboard → Server | Subscribe to live vehicles |
+| `vehicles:snapshot` | Server → Dashboard | All active vehicles, about once per second, dashboards only |
+| `sim:command` | Dashboard → Server → Simulator | Trigger a simulated event |
+
+The simulator sends and receives the same events as the app, so the server treats both alike.
+
+### `trip:start`
+
+`routeId` is optional. It is the `tripId` returned by `POST /api/trips`.
+
+```json
+{ "vehicleId": "v_123", "routeId": "t_5" }
+```
+
+### `location:update`
+
+```json
+{ "vehicleId": "v_123", "lat": 28.41, "lng": 77.52, "speedKmh": 72, "heading": 135, "timestamp": "2026-12-18T06:02:11.000Z" }
+```
+
+### `event:hardBrake`
+
+Speeds are in km/h. Creates a `stopped` hazard.
+
+```json
+{ "vehicleId": "v_123", "lat": 28.41, "lng": 77.52, "heading": 135, "speedBefore": 82, "speedAfter": 20, "timestamp": "2026-12-18T06:02:11.000Z" }
+```
+
+### `event:crash`
+
+Creates a `crash` hazard. `peakG` is the highest accelerometer magnitude, in g.
+
+```json
+{ "vehicleId": "v_123", "lat": 28.41, "lng": 77.52, "heading": 135, "peakG": 6.2, "speedBefore": 82, "timestamp": "2026-12-18T06:02:11.000Z" }
+```
+
+### `trip:end`
+
+```json
+{ "vehicleId": "v_123" }
+```
+
+### `alert:ahead`
+
+Sent only to the matched vehicle, at most once per hazard per level. The app speaks `message` for `urgent` alerts.
+
+```json
+{ "hazardId": "h_77", "type": "crash", "distanceM": 400, "message": "Accident 400 m ahead. Slow down.", "severity": "high", "level": "urgent" }
+```
+
+### `hazard:new`
+
+The payload is a [Hazard](#hazard). A repeated `hazardId` means the hazard was merged or renewed: replace the old copy.
+
+### `hazard:cleared`
+
+```json
+{ "hazardId": "h_77" }
+```
+
+### `visibility:set`
+
+```json
+{ "category": "very_dense" }
+```
+
+### `visibility:changed`
+
+Sent to every client on connection and after each change.
+
+```json
+{ "category": "very_dense", "warnDistanceM": 1500 }
+```
+
+### `dashboard:join`
+
+No payload. The server adds the socket to the `dashboards` Socket.IO room. Send it again after every reconnect.
+
+### `vehicles:snapshot`
+
+Sent only to the `dashboards` room, on a fixed timer of about once per second. It is never triggered by a `location:update`. `vehicles` is a list of [VehicleState](#vehiclestate).
+
+```json
+{ "vehicles": [] }
+```
+
+### `sim:command`
+
+Accepted only from sockets that have sent `dashboard:join`, and validated with zod. Anything else is logged and dropped, not relayed.
+
+`carNumber` starts at 1. It is required for `crash` and `hardBrake`, and omitted for `reset`. On `reset` the server also clears all hazards and sent-alert records.
+
+```json
+{ "action": "crash", "carNumber": 5 }
+```
+
+| `action` | Effect |
+|---|---|
+| `crash` | The car stops and sends `event:crash` |
+| `hardBrake` | The car brakes and sends `event:hardBrake` |
+| `reset` | All cars return to their starting state |
+
+## Warning rules
+
+### Who is warned
+
+All must be true:
+
+1. The vehicle and hazard headings differ by less than 45°, allowing for the 0/360 wrap.
+2. The bearing from vehicle to hazard is within 30° of the vehicle's heading.
+3. The hazard is within the distance for the alert level.
+4. Both are on the same road or route line.
+
+### Warning distance
+
+| Category | Visibility | Warn within |
+|---|---|---|
+| `clear` | Over 500 m | 300 m |
+| `moderate` | 200–500 m | 500 m |
+| `dense` | 50 m to below 200 m | 1,000 m |
+| `very_dense` | Below 50 m | 1,500 m, and the message adds "Slow to 30 km/h" |
+
+### Alert levels
+
+| Situation | `level` | App behaviour |
+|---|---|---|
+| On the planned route, over 2 km away | `headsup` | Quiet notification |
+| From 2 km to the warning distance | `reminder` | Notification |
+| Inside the warning distance | `urgent` | Full-screen red, voice and vibration |
+
+### Hazard lifetime
+
+- Events within about 100 m and 2 minutes, in the same direction, merge into one hazard.
+- `stopped` expires after about 10 minutes and `crash` after about 60 minutes, unless renewed.
+
+## REST API
+
+Errors use a matching HTTP status and this body:
+
+```json
+{ "error": "message" }
+```
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/health` | Server check |
+| POST | `/api/trips` | Save a planned route |
+| GET | `/api/routes?from=lat,lng&to=lat,lng` | Route between two points |
+| GET | `/api/hazards?bbox=minLng,minLat,maxLng,maxLat` | Active hazards in view |
+| GET | `/api/visibility?route=<tripId>` | Visibility along a saved route |
+| POST | `/api/reports` | Manual hazard report |
+| POST | `/api/hazards/:id/clear` | Clear a hazard |
+| POST | `/api/sos` | Send SOS |
+
+### `GET /api/health`
+
+Returns `200`:
+
+```json
+{ "ok": true }
+```
+
+### `POST /api/trips`
+
+Returns `201` with the saved [Trip](#trip).
+
+```json
+{ "vehicleId": "v_123", "from": [28.6, 77.2], "to": [27.2, 78.0], "routeLine": { "type": "LineString", "coordinates": [[77.2, 28.6], [78.0, 27.2]] } }
+```
+
+### `GET /api/routes`
+
+Returns `200`:
+
+```json
+{ "routeLine": { "type": "LineString", "coordinates": [[77.2, 28.6], [78.0, 27.2]] }, "distanceM": 185000, "durationS": 9900 }
+```
+
+### `GET /api/hazards`
+
+Returns `200`, where `hazards` is a list of [Hazard](#hazard). Without `bbox`, returns all active hazards.
+
+```json
+{ "hazards": [] }
+```
+
+### `GET /api/visibility`
+
+Returns `200`, or `404` if the trip is unknown. `bestTimeToLeave` covers the next 12 hours and is `null` if no time is better than now.
+
+```json
+{
+  "tripId": "t_5",
+  "segments": [
+    { "line": { "type": "LineString", "coordinates": [[77.2, 28.6], [77.5, 28.4]] }, "visibilityM": 80, "category": "dense" }
+  ],
+  "bestTimeToLeave": "2026-12-18T04:30:00.000Z"
+}
+```
+
+### `POST /api/reports`
+
+`type` is `fog`, `stopped`, `crash` or `report`. Returns `201` with the [Hazard](#hazard).
+
+```json
+{ "vehicleId": "v_123", "type": "fog", "lat": 28.41, "lng": 77.52, "heading": 135 }
+```
+
+### `POST /api/hazards/:id/clear`
+
+No body. Returns `200`, or `404` if the hazard is unknown. Also sends `hazard:cleared`.
+
+```json
+{ "hazardId": "h_77", "status": "cleared" }
+```
+
+### `POST /api/sos`
+
+The only request that carries a name or contacts. Sent when the crash countdown ends without being cancelled. Returns `202`.
+
+```json
+{ "vehicleId": "v_123", "name": "Ravi", "lat": 28.41, "lng": 77.52, "emergencyContacts": ["family@example.com"], "timestamp": "2026-12-18T06:02:21.000Z" }
+```
+
+Response:
+
+```json
+{ "ok": true }
+```
+
+## Data models
+
+### VehicleState
+
+Held in memory only.
+
+```json
+{ "vehicleId": "v_123", "lat": 28.41, "lng": 77.52, "speedKmh": 72, "heading": 135, "roadId": "demo-road", "routeId": null, "updatedAt": "2026-12-18T06:02:11.000Z" }
+```
+
+### Hazard
+
+```json
+{ "hazardId": "h_77", "type": "crash", "lat": 28.40, "lng": 77.53, "heading": 135, "roadId": "demo-road", "severity": "high", "reportedBy": "v_123", "createdAt": "2026-12-18T06:02:11.000Z", "expiresAt": "2026-12-18T07:02:11.000Z", "status": "active" }
+```
+
+### Trip
+
+```json
+{ "tripId": "t_5", "vehicleId": "v_123", "from": [28.6, 77.2], "to": [27.2, 78.0], "routeLine": { "type": "LineString", "coordinates": [[77.2, 28.6], [78.0, 27.2]] }, "startedAt": "2026-12-18T06:00:00.000Z", "endedAt": null }
+```
+
+`from` and `to` are `[lat, lng]`; `routeLine` is GeoJSON, so its points are `[lng, lat]`.
+
+### User
+
+Minimal, and never linked to live positions.
+
+```json
+{ "userId": "u_1", "name": "Ravi", "language": "hi", "emergencyContacts": ["family@example.com"] }
+```
