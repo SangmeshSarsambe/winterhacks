@@ -1,17 +1,14 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
-import '../services/location_service.dart';
+import '../services/trip_controller.dart';
 
 class HomeMapScreen extends StatefulWidget {
-  const HomeMapScreen({super.key, required this.locationService});
+  const HomeMapScreen({super.key, required this.trip});
 
-  final LocationService locationService;
+  final TripController trip;
 
   @override
   State<HomeMapScreen> createState() => _HomeMapScreenState();
@@ -19,58 +16,39 @@ class HomeMapScreen extends StatefulWidget {
 
 class _HomeMapScreenState extends State<HomeMapScreen> {
   final _mapController = MapController();
-  StreamSubscription<Position>? _subscription;
-  LatLng? _position;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _startWatching();
-  }
 
   @override
   void dispose() {
-    _subscription?.cancel();
     _mapController.dispose();
     super.dispose();
   }
 
-  void _startWatching() {
-    _subscription?.cancel();
-    _subscription = widget.locationService.watchPosition().listen(
-      (position) => setState(() {
-        _position = LatLng(position.latitude, position.longitude);
-        _error = null;
-      }),
-      onError: (Object error) => setState(() {
-        _error = error is LocationException ? error.message : 'Could not get your location.';
-      }),
-    );
-  }
-
-  void _retry() {
-    setState(() => _error = null);
-    _startWatching();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final position = _position;
+    return ListenableBuilder(listenable: widget.trip, builder: (context, _) => _buildScreen(widget.trip));
+  }
+
+  Widget _buildScreen(TripController trip) {
+    final position = switch (trip.position) {
+      final current? => LatLng(current.latitude, current.longitude),
+      null => null,
+    };
+    final showMap = position != null && trip.error == null;
     return Scaffold(
       appBar: AppBar(title: const Text('Dhundh Kavach')),
-      body: switch ((_error, position)) {
-        (final error?, _) => _LocationError(message: error, onRetry: _retry),
+      body: switch ((trip.error, position)) {
+        (final error?, _) => _LocationError(message: error, onRetry: trip.watchPosition),
         (_, final position?) => _buildMap(position),
         _ => const Center(child: Text('Finding your location…')),
       },
-      floatingActionButton: position == null || _error != null
-          ? null
-          : FloatingActionButton(
+      floatingActionButton: showMap
+          ? FloatingActionButton(
               tooltip: 'Centre on my position',
               onPressed: () => _mapController.move(position, AppConfig.mapZoom),
               child: const Icon(Icons.my_location),
-            ),
+            )
+          : null,
+      bottomNavigationBar: showMap || trip.tripActive ? _TripPanel(trip: trip) : null,
     );
   }
 
@@ -117,6 +95,39 @@ class _LocationError extends StatelessWidget {
             Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: 16),
             FilledButton(onPressed: onRetry, child: const Text('Try again')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TripPanel extends StatelessWidget {
+  const _TripPanel({required this.trip});
+
+  final TripController trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = switch ((trip.connected, trip.tripActive)) {
+      (false, _) => 'Connecting to the server…',
+      (true, true) => 'Trip active. You will be warned about crashes ahead.',
+      (true, false) => 'Connected. Start a trip to get warnings.',
+    };
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(status, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: trip.tripActive ? trip.endTrip : trip.startTrip,
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+              child: Text(trip.tripActive ? 'End trip' : 'Start trip'),
+            ),
           ],
         ),
       ),

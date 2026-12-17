@@ -68,7 +68,9 @@ cd app
 flutter run -d web-server --web-port 8080
 ```
 
-Open http://localhost:8080 and allow location access.
+Open http://localhost:8080, allow location access and press **Start trip**. With the server running, you appear on the dashboard.
+
+If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
 
 ## Credits and licences
 
@@ -84,5 +86,8 @@ Open http://localhost:8080 and allow location access.
 | [flutter_map](https://pub.dev/packages/flutter_map) | App map | BSD-3-Clause |
 | [latlong2](https://pub.dev/packages/latlong2) | App coordinates | Apache-2.0 |
 | [geolocator](https://pub.dev/packages/geolocator) | App location | MIT |
+| [socket_io_client](https://pub.dev/packages/socket_io_client) | App live connection | MIT |
+| [shared_preferences](https://pub.dev/packages/shared_preferences) | App local storage | BSD-3-Clause |
+| [permission_handler](https://pub.dev/packages/permission_handler) | App permissions | MIT |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |

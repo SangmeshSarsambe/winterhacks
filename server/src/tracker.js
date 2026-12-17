@@ -18,6 +18,10 @@ export function updateVehicle({ vehicleId, lat, lng, speedKmh, heading }) {
   return vehicle;
 }
 
+export function removeVehicle(vehicleId) {
+  vehicles.delete(vehicleId);
+}
+
 // Forgets vehicles that have gone quiet, then returns the rest.
 export function getActiveVehicles() {
   const oldest = Date.now() - config.vehicleTimeoutMs;

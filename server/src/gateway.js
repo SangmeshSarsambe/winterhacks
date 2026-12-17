@@ -3,14 +3,18 @@ import { dispatchAlerts, forgetSentAlerts, withAlertLevels } from './alerts.js';
 import { config } from './config.js';
 import { handleDangerEvent } from './events.js';
 import { removeAllHazards } from './hazards.js';
-import { getActiveVehicles, updateVehicle } from './tracker.js';
+import { getActiveVehicles, removeVehicle, updateVehicle } from './tracker.js';
 import { getVisibility, setVisibility } from './visibility.js';
 
 const DASHBOARDS = 'dashboards';
 
+const vehicleId = z.string().min(1);
+const tripStart = z.object({ vehicleId, routeId: z.string().min(1).nullish() });
+const tripEnd = z.object({ vehicleId });
+
 const speed = z.number().min(0);
 const vehicleReport = z.object({
-  vehicleId: z.string().min(1),
+  vehicleId,
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   heading: z.number().min(0).lt(360),
@@ -55,6 +59,14 @@ export function registerGateway(io) {
     socket.on('dashboard:join', () => {
       socket.join(DASHBOARDS);
       console.log(`[gateway] dashboard joined ${socket.id}`);
+    });
+
+    onValid(socket, 'trip:start', tripStart, (trip) => {
+      console.log(`[gateway] trip started by ${trip.vehicleId}`);
+    });
+    onValid(socket, 'trip:end', tripEnd, (trip) => {
+      removeVehicle(trip.vehicleId);
+      console.log(`[gateway] trip ended by ${trip.vehicleId}`);
     });
 
     onValid(socket, 'location:update', locationUpdate, (update) => {

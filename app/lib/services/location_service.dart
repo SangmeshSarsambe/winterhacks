@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../config.dart';
 
 /// A location problem, with a message the driver can act on.
 class LocationException implements Exception {
@@ -9,7 +13,10 @@ class LocationException implements Exception {
 
 class LocationService {
   /// Asks for permission if needed, then streams the phone's position.
-  Stream<Position> watchPosition() async* {
+  ///
+  /// With [keepAliveInBackground], Android keeps streaming with the screen off,
+  /// using a foreground service with a visible notification.
+  Stream<Position> watchPosition({bool keepAliveInBackground = false}) async* {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationException('Location is turned off. Turn it on and try again.');
     }
@@ -25,8 +32,23 @@ class LocationService {
       );
     }
 
+    final useForegroundService =
+        keepAliveInBackground && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    if (useForegroundService) await Permission.notification.request();
+
     yield* Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.bestForNavigation),
+      locationSettings: useForegroundService
+          ? AndroidSettings(
+              accuracy: LocationAccuracy.bestForNavigation,
+              intervalDuration: AppConfig.locationSendInterval,
+              foregroundNotificationConfig: const ForegroundNotificationConfig(
+                notificationTitle: 'Dhundh Kavach trip active',
+                notificationText: 'Sharing your position to warn you about crashes ahead.',
+                enableWakeLock: true,
+                setOngoing: true,
+              ),
+            )
+          : const LocationSettings(accuracy: LocationAccuracy.bestForNavigation),
     );
   }
 }
