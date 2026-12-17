@@ -9,16 +9,18 @@ import 'fakes.dart';
 
 void main() {
   late FakeSocketService socket;
+  late FakeSensorService sensors;
   late StreamController<Position> positions;
   late TripController trip;
 
   setUp(() {
     socket = FakeSocketService()..connected.value = true;
     positions = StreamController<Position>.broadcast();
-    trip = TripController(
-      vehicleId: 'v_test',
-      locationService: FakeLocationService(List.filled(3, positions.stream, growable: true)),
+    sensors = FakeSensorService();
+    trip = fakeTrip(
+      positions: List.filled(3, positions.stream, growable: true),
       socketService: socket,
+      sensorService: sensors,
     );
   });
 
@@ -68,6 +70,44 @@ void main() {
     trip.endTrip();
     await tester.pump(AppConfig.noticeDuration);
     expect(trip.notice, isNull);
+  });
+
+  Future<void> driveAt(WidgetTester tester, List<double> speeds) async {
+    for (final speed in speeds) {
+      positions.add(positionWith(speed: speed, time: DateTime.now()));
+      await tester.pump();
+    }
+  }
+
+  testWidgets('a crash is reported, and starts a countdown that can be cancelled', (tester) async {
+    trip.startTrip();
+    await tester.pump();
+    await driveAt(tester, [20, 20]);
+    sensors.acceleration.add(6);
+    await driveAt(tester, [0]);
+
+    expect(sentEvents().where((event) => event.startsWith('event:')), ['event:crash']);
+    expect(socket.sent.last.$2, containsPair('peakG', 6.0));
+    expect(trip.crashCountdown.secondsLeft, 10);
+    await tester.pump(const Duration(seconds: 3));
+    expect(trip.crashCountdown.secondsLeft, 7);
+
+    trip.crashCountdown.cancel();
+    await tester.pump(const Duration(seconds: 20));
+    expect(trip.crashCountdown.secondsLeft, isNull);
+    trip.endTrip();
+  });
+
+  testWidgets('the countdown stops at zero, or when the car drives on', (tester) async {
+    trip.startTrip();
+    trip.crashCountdown.start();
+    await tester.pump(const Duration(seconds: 12));
+    expect(trip.crashCountdown.secondsLeft, 0);
+
+    trip.crashCountdown.start();
+    await driveAt(tester, [20]);
+    expect(trip.crashCountdown.secondsLeft, isNull);
+    trip.endTrip();
   });
 
   testWidgets('announces the trip again after reconnecting', (tester) async {

@@ -14,6 +14,12 @@ class DemoLocationService extends LocationService {
 
   /// True from pressing the brake until driving on.
   bool braking = false;
+  bool _crashed = false;
+
+  /// Stops dead, as in a crash.
+  void crash() => braking = _crashed = true;
+
+  void driveOn() => braking = _crashed = false;
 
   /// Waits among the simulated cars' starting places, and drives off once the trip starts.
   @override
@@ -23,7 +29,7 @@ class DemoLocationService extends LocationService {
       yield positionAt(road, AppConfig.demoStartM, speedKmh: 0);
       return;
     }
-    braking = false;
+    driveOn();
     var travelledM = AppConfig.demoStartM;
     var speedKmh = AppConfig.demoSpeedKmh;
     final clock = Stopwatch()..start();
@@ -32,7 +38,7 @@ class DemoLocationService extends LocationService {
       await Future<void>.delayed(AppConfig.locationSendInterval);
       final seconds = clock.elapsedMilliseconds / 1000;
       clock.reset();
-      speedKmh = nextSpeedKmh(speedKmh, seconds, braking: braking);
+      speedKmh = _crashed ? 0 : nextSpeedKmh(speedKmh, seconds, braking: braking);
       travelledM += speedKmh / 3.6 * seconds;
     }
   }

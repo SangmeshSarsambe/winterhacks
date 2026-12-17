@@ -1,9 +1,11 @@
 import 'dart:async';
 
-import 'package:dhundh_kavach/models/hazard_alert.dart';
 import 'package:dhundh_kavach/services/announcer.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
+import 'package:dhundh_kavach/services/crash_countdown.dart';
+import 'package:dhundh_kavach/services/sensor_service.dart';
 import 'package:dhundh_kavach/services/socket_service.dart';
+import 'package:dhundh_kavach/services/trip_controller.dart';
 import 'package:geolocator/geolocator.dart';
 
 class FakeLocationService extends LocationService {
@@ -29,11 +31,30 @@ class FakeAnnouncer implements Announcer {
   final messages = <String>[];
 
   @override
-  Future<void> announce(HazardAlert alert) async => messages.add(alert.message);
+  Future<void> announce(String message, {required bool urgent}) async => messages.add(message);
 
   @override
   Future<void> stop() async {}
 }
+
+class FakeSensorService extends SensorService {
+  final acceleration = StreamController<double>.broadcast(sync: true);
+
+  @override
+  Stream<double> accelerationG() => acceleration.stream;
+}
+
+TripController fakeTrip({
+  required List<Stream<Position>> positions,
+  required SocketService socketService,
+  SensorService? sensorService,
+}) => TripController(
+  vehicleId: 'v_test',
+  locationService: FakeLocationService(positions),
+  sensorService: sensorService ?? FakeSensorService(),
+  socketService: socketService,
+  crashCountdown: CrashCountdown(announcer: FakeAnnouncer()),
+);
 
 class FakeSocketService extends SocketService {
   final handlers = <String, void Function(dynamic)>{};
@@ -41,6 +62,9 @@ class FakeSocketService extends SocketService {
 
   @override
   void on(String event, void Function(dynamic data) handler) => handlers[event] = handler;
+
+  @override
+  void sendWhenConnected(String event, Map<String, Object?> payload) => sent.add((event, payload));
 
   @override
   void send(String event, Map<String, Object?> payload) {

@@ -263,10 +263,25 @@ class _TripPanel extends StatelessWidget {
               onChanged: trip.tripActive ? null : trip.setDemoDrive,
             ),
             if (trip.demoDrive && trip.tripActive) ...[
-              OutlinedButton(
-                onPressed: () => trip.setDemoBraking(!trip.demoBraking),
-                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-                child: Text(trip.demoBraking ? 'Drive on' : 'Brake hard'),
+              Row(
+                spacing: 12,
+                children: [
+                  for (final (label, action) in [
+                    if (trip.demoBraking)
+                      ('Drive on', trip.demoDriveOn)
+                    else ...[
+                      ('Brake hard', trip.demoBrake),
+                      ('Crash', trip.demoCrash),
+                    ],
+                  ])
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: action,
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                        child: Text(label),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 12),
             ],

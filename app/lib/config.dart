@@ -19,6 +19,14 @@ class AppConfig {
   static const minDetectionSpeedKmh = 25.0;
   static const speedReadingsToAverage = 2;
 
+  // Crash: a strong impact and a collapse from high speed, close together.
+  static const crashImpactG = 3.9; // just under 4, where some phone sensors max out
+  static const crashMinSpeedKmh = 60.0;
+  static const crashStoppedKmh = 5.0;
+  static const crashWindow = Duration(seconds: 6);
+  static const crashCountdownSeconds = 10;
+  static const demoCrashG = 6.0;
+
   static const noticeDuration = Duration(seconds: 8);
 
   static const alertDuration = Duration(seconds: 10);

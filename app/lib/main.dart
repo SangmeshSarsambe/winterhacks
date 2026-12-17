@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'config.dart';
+import 'screens/crash_countdown.dart';
 import 'screens/home_map.dart';
 import 'services/alert_controller.dart';
 import 'services/announcer.dart';
+import 'services/crash_countdown.dart';
 import 'services/location_service.dart';
+import 'services/sensor_service.dart';
 import 'services/socket_service.dart';
 import 'services/trip_controller.dart';
 import 'services/vehicle_id.dart';
@@ -13,16 +16,19 @@ import 'widgets/alert_overlay.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final socketService = SocketService()..connect(AppConfig.serverUrl);
+  final announcer = Announcer();
   final trip = TripController(
     vehicleId: await loadVehicleId(),
     locationService: LocationService(),
+    sensorService: SensorService(),
     socketService: socketService,
+    crashCountdown: CrashCountdown(announcer: announcer),
   );
   trip.watchPosition();
   runApp(
     DhundhKavachApp(
       trip: trip,
-      alerts: AlertController(socketService: socketService, announcer: Announcer()),
+      alerts: AlertController(socketService: socketService, announcer: announcer),
     ),
   );
 }
@@ -39,7 +45,12 @@ class DhundhKavachApp extends StatelessWidget {
       title: 'Dhundh Kavach',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF16202B))),
-      builder: (context, child) => AlertOverlay(alerts: alerts, child: child!),
+      builder: (context, child) => Stack(
+        children: [
+          AlertOverlay(alerts: alerts, child: child!),
+          CrashCountdownScreen(countdown: trip.crashCountdown),
+        ],
+      ),
       home: HomeMapScreen(trip: trip, alerts: alerts),
     );
   }

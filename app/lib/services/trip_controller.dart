@@ -4,20 +4,31 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../config.dart';
+import '../detection/crash_detector.dart';
 import '../detection/hard_brake_detector.dart';
+import 'crash_countdown.dart';
 import 'demo_location_service.dart';
 import 'location_service.dart';
+import 'sensor_service.dart';
 import 'socket_service.dart';
 
 /// Follows the phone's position and, during a trip, streams it to the server.
 class TripController extends ChangeNotifier {
-  TripController({required this.vehicleId, required this.locationService, required this.socketService}) {
+  TripController({
+    required this.vehicleId,
+    required this.locationService,
+    required this.sensorService,
+    required this.socketService,
+    required this.crashCountdown,
+  }) {
     socketService.connected.addListener(_onConnectionChanged);
   }
 
   final String vehicleId;
   final LocationService locationService;
+  final SensorService sensorService;
   final SocketService socketService;
+  final CrashCountdown crashCountdown;
 
   Position? position;
   String? error;
@@ -33,6 +44,8 @@ class TripController extends ChangeNotifier {
   double _heading = 0;
   final _demo = DemoLocationService();
   var _hardBrakes = HardBrakeDetector();
+  var _crashes = CrashDetector();
+  StreamSubscription<double>? _accelerationSubscription;
   Timer? _noticeTimer;
 
   bool get demoBraking => _demo.braking;
@@ -52,15 +65,27 @@ class TripController extends ChangeNotifier {
     await watchPosition();
   }
 
-  /// Brakes or drives on in demo drive. Detection then works as it would on a real drive.
-  void setDemoBraking(bool braking) {
-    _demo.braking = braking;
+  // Demo drive controls. Detection then works as it would on a real drive.
+  void demoBrake() {
+    _demo.braking = true;
+    notifyListeners();
+  }
+
+  void demoCrash() => _onAcceleration(AppConfig.demoCrashG);
+
+  void demoDriveOn() {
+    _demo.driveOn();
     notifyListeners();
   }
 
   Future<void> startTrip() async {
     tripActive = true;
     _hardBrakes = HardBrakeDetector();
+    _crashes = CrashDetector();
+    _accelerationSubscription = sensorService.accelerationG().listen(
+      _onAcceleration,
+      onError: (Object problem) => debugPrint('No accelerometer, so no crash detection: $problem'),
+    );
     _sendTripStart();
     // On a timer, because a still device may not report new positions.
     _sendTimer = Timer.periodic(AppConfig.locationSendInterval, (_) => _sendLocation());
@@ -70,6 +95,7 @@ class TripController extends ChangeNotifier {
   Future<void> endTrip() async {
     tripActive = false;
     _sendTimer?.cancel();
+    unawaited(_accelerationSubscription?.cancel());
     socketService.send('trip:end', {'vehicleId': vehicleId});
     await watchPosition();
   }
@@ -82,14 +108,36 @@ class TripController extends ChangeNotifier {
     if (_speedKmh(newPosition) >= AppConfig.minHeadingSpeedKmh && heading.isFinite && heading >= 0) {
       _heading = heading % 360;
     }
-    if (tripActive) _checkHardBrake(newPosition);
+    // A missing speed is not a stop.
+    if (tripActive && newPosition.speed.isFinite && newPosition.speed >= 0) _detectDanger(newPosition);
     notifyListeners();
   }
 
-  void _checkHardBrake(Position newPosition) {
-    // A missing speed is not a stop.
-    if (!newPosition.speed.isFinite || newPosition.speed < 0) return;
-    final brake = _hardBrakes.add(newPosition.timestamp, _speedKmh(newPosition));
+  void _onAcceleration(double g) {
+    _crashes.addAcceleration(DateTime.now(), g);
+    // In demo drive, shaking the phone hard enough crashes the pretend car.
+    if (demoDrive && g >= AppConfig.crashImpactG && !_demo.braking) {
+      _demo.crash();
+      notifyListeners();
+    }
+  }
+
+  void _detectDanger(Position newPosition) {
+    final speedKmh = _speedKmh(newPosition);
+    // Driving again means it was a false alarm.
+    if (crashCountdown.isCounting && speedKmh > AppConfig.minDetectionSpeedKmh) crashCountdown.cancel();
+
+    final crash = _crashes.addSpeed(newPosition.timestamp, speedKmh);
+    final brake = _hardBrakes.add(newPosition.timestamp, speedKmh);
+    if (crash != null) {
+      socketService.sendWhenConnected('event:crash', {
+        ..._report(newPosition),
+        'peakG': crash.peakG,
+        'speedBefore': crash.speedBeforeKmh,
+      });
+      crashCountdown.start();
+      return;
+    }
     if (brake == null || !connected) return;
     socketService.send('event:hardBrake', {
       ..._report(newPosition),
@@ -142,6 +190,7 @@ class TripController extends ChangeNotifier {
   void dispose() {
     _sendTimer?.cancel();
     _noticeTimer?.cancel();
+    _accelerationSubscription?.cancel();
     _subscription?.cancel();
     socketService.connected.removeListener(_onConnectionChanged);
     super.dispose();

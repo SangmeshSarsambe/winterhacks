@@ -75,7 +75,7 @@ To get a warning without driving, with the simulator running:
 1. On the dashboard, press **Reset**. In the app, turn on **Demo drive**, which places you between cars 9 and 10.
 2. Press **Start** on the dashboard and **Start trip** in the app.
 3. On the dashboard, crash car 1. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map.
-4. To warn the cars behind you instead, press **Brake hard** in the app.
+4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown. On a phone with a motion sensor, a hard shake during a demo drive counts as a crash too.
 
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
 
@@ -99,5 +99,6 @@ If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<ad
 | [flutter_tts](https://pub.dev/packages/flutter_tts) | App voice alerts | MIT |
 | [vibration](https://pub.dev/packages/vibration) | App vibration | BSD-2-Clause |
 | [audioplayers](https://pub.dev/packages/audioplayers) | App alert sounds | MIT |
+| [sensors_plus](https://pub.dev/packages/sensors_plus) | App accelerometer | BSD-3-Clause |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |

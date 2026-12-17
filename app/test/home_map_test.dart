@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:dhundh_kavach/screens/home_map.dart';
 import 'package:dhundh_kavach/services/alert_controller.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
-import 'package:dhundh_kavach/services/trip_controller.dart';
+
 import 'package:dhundh_kavach/widgets/hazard_marker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -18,11 +18,7 @@ void main() {
 
   Future<void> pumpScreen(WidgetTester tester, List<Stream<Position>> streams) async {
     socket = FakeSocketService();
-    final trip = TripController(
-      vehicleId: 'v_test',
-      locationService: FakeLocationService(streams),
-      socketService: socket,
-    );
+    final trip = fakeTrip(positions: streams, socketService: socket);
     trip.watchPosition();
     await tester.pumpWidget(
       MaterialApp(

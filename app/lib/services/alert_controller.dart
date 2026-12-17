@@ -35,7 +35,7 @@ class AlertController extends ChangeNotifier {
     _hideTimer?.cancel();
     _hideTimer = Timer(AppConfig.alertDuration, hide);
     notifyListeners();
-    announcer.announce(alert);
+    announcer.announce(alert.message, urgent: alert.isUrgent);
   }
 
   void hide() {
