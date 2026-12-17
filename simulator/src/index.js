@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { along, bearing, length } from '@turf/turf';
+import { along, bearing, destination, length } from '@turf/turf';
 import { io } from 'socket.io-client';
 import { config } from './config.js';
 
@@ -53,7 +53,10 @@ function positionOf({ distanceM, direction }) {
   const ahead = distanceM + 10 <= roadLengthM;
   const other = along(road, ahead ? distanceM + 10 : distanceM - 10, { units: 'meters' });
   const roadDegrees = ahead ? bearing(here, other) : bearing(other, here);
-  const [lng, lat] = here.geometry.coordinates;
+  // The road line is the southbound side. Northbound cars use the carriageway to its right.
+  const spot =
+    direction === 1 ? here : destination(here, config.oppositeCarriagewayM, roadDegrees + 90, { units: 'meters' });
+  const [lng, lat] = spot.geometry.coordinates;
   return {
     lat: Number(lat.toFixed(6)),
     lng: Number(lng.toFixed(6)),

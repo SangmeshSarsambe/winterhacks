@@ -8,6 +8,7 @@ export const config = {
   minSpeedKmh: Number(process.env.MIN_SPEED_KMH ?? 60),
   maxSpeedKmh: Number(process.env.MAX_SPEED_KMH ?? 100),
   updateIntervalMs: 1000,
+  oppositeCarriagewayM: 21, // measured gap between the two sides of the demo road
   slowSpeedKmh: 30,
   maxSpeedChangeKmh: 8, // per update, well below a hard brake
   resumeAfterM: 100, // past the hazard
