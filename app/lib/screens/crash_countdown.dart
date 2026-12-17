@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/crash_countdown.dart';
+import '../theme.dart';
 
 /// Covers the app after a crash until the driver says they are OK.
 class CrashCountdownScreen extends StatelessWidget {
@@ -23,7 +24,7 @@ class CrashCountdownScreen extends StatelessWidget {
     const white = Colors.white;
     return Positioned.fill(
       child: Material(
-        color: const Color(0xFF16202B),
+        color: AppColors.navy,
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -36,12 +37,22 @@ class CrashCountdownScreen extends StatelessWidget {
                       children: [
                         const Text(
                           'Are you OK?',
-                          style: TextStyle(color: white, fontSize: 48, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontFamily: headingFont,
+                            color: white,
+                            fontSize: 44,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         if (seconds > 0)
                           Text(
                             '$seconds',
-                            style: const TextStyle(color: white, fontSize: 160, fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                              fontFamily: headingFont,
+                              color: white,
+                              fontSize: 150,
+                              fontWeight: FontWeight.w800,
+                            ),
                           )
                         else
                           const Padding(
@@ -66,7 +77,11 @@ class CrashCountdownScreen extends StatelessWidget {
                     backgroundColor: white,
                     foregroundColor: Colors.black,
                     minimumSize: const Size.fromHeight(120),
-                    textStyle: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700),
+                    textStyle: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 36,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   child: const Text("I'm OK"),
                 ),

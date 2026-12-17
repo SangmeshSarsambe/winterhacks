@@ -11,6 +11,7 @@ import 'services/sensor_service.dart';
 import 'services/socket_service.dart';
 import 'services/trip_controller.dart';
 import 'services/vehicle_id.dart';
+import 'theme.dart';
 import 'widgets/alert_overlay.dart';
 
 Future<void> main() async {
@@ -44,7 +45,7 @@ class DhundhKavachApp extends StatelessWidget {
     return MaterialApp(
       title: 'Dhundh Kavach',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF16202B))),
+      theme: buildTheme(),
       builder: (context, child) => Stack(
         children: [
           AlertOverlay(alerts: alerts, child: child!),

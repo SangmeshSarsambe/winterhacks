@@ -2,7 +2,7 @@
 
 A phone-based crash warning network for fog and smog.
 
-When a vehicle brakes hard, stops suddenly or crashes, app users behind it on the same road and in the same direction get an instant voice alert and red screen. The worse the visibility, the further back the warning reaches.
+When a vehicle brakes hard, stops suddenly or crashes, app users behind it on the same road and in the same direction get an instant voice alert and a large red banner. Everyone within 1.5 km is warned whatever the weather, because in fog they cannot see the danger themselves.
 
 > Status: early development. The features above are being built.
 
@@ -50,7 +50,7 @@ The server also serves the dashboard. Open http://localhost:3000 to see the cars
 
 Press **Start** to set the cars driving. Click a car on the map, or pick it from the list, then press **Crash it** or **Brake it hard**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** sends every car back to its starting place, ready for **Start**.
 
-Change **Visibility** to see the fog-aware warning distance: the thicker the fog, the further back cars are warned.
+**Visibility** changes the advice drivers hear, such as "Slow to 30 km/h" in very dense fog. It never changes who is warned.
 
 ### Tests
 
@@ -88,6 +88,7 @@ If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<ad
 | [Turf.js](https://turfjs.org) | Distances and positions along the road | MIT |
 | [Zod](https://zod.dev) | Input validation | MIT |
 | [dotenv](https://github.com/motdotla/dotenv) | Configuration | BSD-2-Clause |
+| [Unbounded](https://fonts.google.com/specimen/Unbounded), [Inter](https://fonts.google.com/specimen/Inter), [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono) | Fonts | OFL 1.1 |
 | [Leaflet](https://leafletjs.com) | Dashboard map | BSD-2-Clause |
 | [Flutter](https://flutter.dev) | Mobile app | BSD-3-Clause |
 | [flutter_map](https://pub.dev/packages/flutter_map) | App map | BSD-3-Clause |

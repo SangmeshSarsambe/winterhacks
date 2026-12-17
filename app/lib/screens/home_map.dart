@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../services/alert_controller.dart';
 import '../services/trip_controller.dart';
+import '../theme.dart';
 import '../widgets/hazard_marker.dart';
 
 class HomeMapScreen extends StatefulWidget {
@@ -141,7 +142,19 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     final showMap = position != null && trip.error == null;
     if (!showMap) _mapReady = false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Dhundh Kavach')),
+      appBar: AppBar(
+        title: const Text('Dhundh Kavach'),
+        flexibleSpace: const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [AppColors.ice, AppColors.iceLight],
+            ),
+          ),
+          child: SizedBox.expand(),
+        ),
+      ),
       body: switch ((trip.error, position)) {
         (final error?, _) => _LocationError(message: error, onRetry: trip.watchPosition),
         (_, final position?) => _buildMap(position),
@@ -255,8 +268,22 @@ class _TripPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(status, textAlign: TextAlign.center),
+            Row(
+              spacing: 10,
+              children: [
+                Icon(
+                  Icons.circle,
+                  size: 12,
+                  color: trip.connected ? const Color(0xFF14803A) : AppColors.slate,
+                ),
+                Expanded(
+                  child: Text(status, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
             SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Demo drive'),
               subtitle: const Text('Pretend to drive on the demo road'),
               value: trip.demoDrive,

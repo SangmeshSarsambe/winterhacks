@@ -69,6 +69,15 @@ flutter:
     - assets/demo-road.geojson
     - assets/reminder.wav
     - assets/urgent.wav
+    - assets/fonts/Unbounded-OFL.txt
+    - assets/fonts/Inter-OFL.txt
+  fonts:
+    - family: Unbounded
+      fonts:
+        - asset: assets/fonts/Unbounded.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

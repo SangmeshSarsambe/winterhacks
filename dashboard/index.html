@@ -4,63 +4,69 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dhundh Kavach dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Unbounded:wght@600;800&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
-  <style>
-    body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: system-ui, sans-serif; }
-    header { display: flex; align-items: baseline; gap: 16px; padding: 12px 16px; background: #16202b; color: #fff; }
-    h1 { margin: 0; font-size: 18px; }
-    #controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid #ccd3da; }
-    
-    #controls button, #controls select { font: inherit; padding: 4px 8px; }
-    #counter { font-weight: 600; }
-    .legend { margin-left: auto; display: flex; gap: 12px; }
-    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; }
-    #map { flex: 1; }
-    .car { box-sizing: border-box; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 12px; font: 700 11px/20px system-ui, sans-serif; text-align: center; transition: background-color 0.3s; }
-    .car, .legend i { background: #14803a; color: #fff; }
-    .car.headsup, .car.reminder, .legend .reminder { background: #f2b705; color: #111; }
-    .car.urgent, .legend .urgent { background: #d92020; }
-    .car.stopped, .legend .stopped { background: #111; }
-    .car.app, .legend .app { border: 3px solid #1769e0; }
-    .car.app { width: 40px; margin-left: -8px; line-height: 18px; }
-    .car.selected { outline: 3px solid #1769e0; }
-    .legend i { box-sizing: border-box; }
-    .hazard { width: 80px; height: 80px; border-radius: 50%; background: #d92020; animation: pulse 1.5s ease-out infinite; }
-    @keyframes pulse { from { transform: scale(0.3); opacity: 0.7; } to { transform: scale(1); opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .hazard { animation: none; opacity: 0.4; } }
-  </style>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
+    <div id="snow" aria-hidden="true"></div>
     <h1>Dhundh Kavach</h1>
-    <span id="status" role="status">Connecting…</span>
+    <p>One car crashes. Everyone behind knows.</p>
+    <span id="status" class="pill" role="status">Connecting…</span>
   </header>
-  <form id="controls">
-    <button type="submit" value="start" formnovalidate>Start</button>
-    <button type="submit" value="reset" formnovalidate>Reset</button>
-    <label>Car <select id="car" required></select></label>
-    <button type="submit" value="crash">Crash it</button>
-    <button type="submit" value="hardBrake">Brake it hard</button>
-    <label>Visibility
-      <select id="visibility">
-        <option value="clear">Clear</option>
-        <option value="moderate">Moderate</option>
-        <option value="dense">Dense fog</option>
-        <option value="very_dense">Very dense fog</option>
-      </select>
-    </label>
-    <span id="warn-distance"></span>
-    <span id="counter" role="status"></span>
-    <span class="legend">
+
+  <main>
+    <div id="map"></div>
+
+    <form id="controls">
+      <section class="card">
+        <h2>Simulation</h2>
+        <div class="row">
+          <button type="submit" value="start" class="primary" formnovalidate>Start</button>
+          <button type="submit" value="reset" formnovalidate>Reset</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Cause an incident</h2>
+        <label for="car">Car, or click one on the map</label>
+        <select id="car" required></select>
+        <div class="row">
+          <button type="submit" value="crash" class="danger">Crash it</button>
+          <button type="submit" value="hardBrake">Brake it hard</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Cars warned</h2>
+        <p id="counter" role="status"><strong id="warned-count">0</strong> <span id="warned-time">No incident yet</span></p>
+      </section>
+
+      <section class="card">
+        <h2>Visibility</h2>
+        <label for="visibility">How far drivers can see</label>
+        <select id="visibility">
+          <option value="clear">Clear: over 500 m</option>
+          <option value="moderate">Moderate: 200–500 m</option>
+          <option value="dense">Dense fog: 50–200 m</option>
+          <option value="very_dense">Very dense fog: under 50 m</option>
+        </select>
+      </section>
+    </form>
+
+    <div class="card legend">
       <span><i></i>Normal</span>
-      <span><i class="reminder"></i>Heads-up</span>
-      <span><i class="urgent"></i>Warned</span>
+      <span><i class="reminder"></i>Within 2 km</span>
+      <span><i class="urgent"></i>Within 1.5 km</span>
       <span><i class="stopped"></i>Crashed or stopped</span>
-      <span><i class="app"></i>Your app</span>
-    </span>
-  </form>
-  <div id="map"></div>
+      <span><i class="app"></i>Phone with the app</span>
+    </div>
+  </main>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.8.4/dist/socket.io.min.js"

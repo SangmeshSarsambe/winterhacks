@@ -9,10 +9,12 @@ const KEEP_LEFT_PX = 10; // keeps the two directions apart when zoomed out
 const HAZARD_LABELS = { crash: 'Accident', stopped: 'Vehicle stopped' };
 
 const statusText = document.getElementById('status');
-const counterText = document.getElementById('counter');
+const warnedCount = document.getElementById('warned-count');
+const warnedTime = document.getElementById('warned-time');
 const visibilitySelect = document.getElementById('visibility');
 const carSelect = document.getElementById('car');
-const map = L.map('map').setView([28.2, 77.56], 12);
+const map = L.map('map', { zoomControl: false }).setView([28.2, 77.56], 12);
+L.control.zoom({ position: 'topright' }).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
@@ -98,7 +100,8 @@ function showWarnedCount(vehicles) {
   if (hazardSeenAt === null) return;
   const warned = vehicles.filter((vehicle) => vehicle.alertLevel === 'urgent').length;
   const seconds = ((performance.now() - hazardSeenAt) / 1000).toFixed(1);
-  counterText.textContent = `${warned} ${warned === 1 ? 'vehicle' : 'vehicles'} warned in ${seconds} s`;
+  warnedCount.textContent = warned;
+  warnedTime.textContent = `in ${seconds} s`;
   hazardSeenAt = null;
 }
 
@@ -109,6 +112,11 @@ function addToTrack(track, vehicle) {
   if (last && time <= last.time) return;
   if (last && map.distance(last.latLng, latLng) > MAX_SLIDE_M) track.length = 0;
   track.push({ time, latLng });
+}
+
+// How much of the map the floating controls cover. On small screens they sit below it.
+function controlsWidth() {
+  return matchMedia('(max-width: 720px)').matches ? 40 : 330;
 }
 
 function showVehicles(vehicles) {
@@ -140,7 +148,11 @@ function showVehicles(vehicles) {
   markSelectedCar();
 
   if (!hasFitted && vehicles.length > 0) {
-    map.fitBounds(L.latLngBounds(vehicles.map(({ lat, lng }) => [lat, lng])), { padding: [40, 40], maxZoom: 15 });
+    map.fitBounds(L.latLngBounds(vehicles.map(({ lat, lng }) => [lat, lng])), {
+      paddingTopLeft: [controlsWidth(), 40],
+      paddingBottomRight: [60, 80],
+      maxZoom: 15,
+    });
     hasFitted = true;
   }
   statusText.textContent = `Live: ${vehicles.length} ${vehicles.length === 1 ? 'vehicle' : 'vehicles'}`;
@@ -189,10 +201,7 @@ socket.on('hazard:new', (hazard) => {
 });
 socket.on('hazard:cleared', ({ hazardId }) => removeHazard(hazardId));
 
-socket.on('visibility:changed', ({ category, warnDistanceM }) => {
-  visibilitySelect.value = category;
-  document.getElementById('warn-distance').textContent = `Warns within ${warnDistanceM} m`;
-});
+socket.on('visibility:changed', ({ category }) => { visibilitySelect.value = category; });
 visibilitySelect.addEventListener('change', () => socket.emit('visibility:set', { category: visibilitySelect.value }));
 carSelect.addEventListener('change', markSelectedCar);
 
@@ -203,9 +212,19 @@ document.getElementById('controls').addEventListener('submit', (event) => {
     socket.emit('sim:command', { action });
   } else if (action === 'reset') {
     socket.emit('sim:command', { action });
-    counterText.textContent = '';
+    warnedCount.textContent = '0';
+    warnedTime.textContent = 'No incident yet';
     hasFitted = false; // show the cars at their starting positions again
   } else {
     socket.emit('sim:command', { action, carNumber: Number(carSelect.value) });
   }
 });
+
+// A little snow in the header.
+const snow = document.getElementById('snow');
+for (let i = 0; i < 40; i += 1) {
+  const flake = document.createElement('i');
+  const size = 2 + Math.random() * 4;
+  flake.style.cssText = `left: ${Math.random() * 100}%; width: ${size}px; height: ${size}px; animation-duration: ${6 + Math.random() * 8}s; animation-delay: ${-Math.random() * 14}s`;
+  snow.append(flake);
+}
