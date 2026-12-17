@@ -48,15 +48,16 @@ class FakeSocketService extends SocketService {
   }
 }
 
-Position positionWith({double speed = 20, double heading = 170, double latitude = 28.2}) => Position(
-  latitude: latitude,
-  longitude: 77.56,
-  timestamp: DateTime(2026, 12, 18),
-  accuracy: 5,
-  altitude: 0,
-  altitudeAccuracy: 0,
-  heading: heading,
-  headingAccuracy: 0,
-  speed: speed,
-  speedAccuracy: 0,
-);
+Position positionWith({double speed = 20, double heading = 170, double latitude = 28.2, DateTime? time}) =>
+    Position(
+      latitude: latitude,
+      longitude: 77.56,
+      timestamp: time ?? DateTime(2026, 12, 18),
+      accuracy: 5,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: heading,
+      headingAccuracy: 0,
+      speed: speed,
+      speedAccuracy: 0,
+    );

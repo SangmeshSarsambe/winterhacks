@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dhundh_kavach/config.dart';
 import 'package:dhundh_kavach/services/trip_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -47,7 +48,26 @@ void main() {
     final (_, payload) = socket.sent.last;
     expect(payload['speedKmh'], 0);
     expect(payload['heading'], 170);
+    expect(sentEvents(), isNot(contains('event:hardBrake')));
     await trip.endTrip();
+  });
+
+  testWidgets('reports a hard brake once, with the last heading', (tester) async {
+    trip.startTrip();
+    await tester.pump();
+    final speeds = [20.0, 20.0, 9.0, 0.0, 0.0, 0.0]; // m/s
+    for (final (second, speed) in speeds.indexed) {
+      positions.add(positionWith(speed: speed, time: DateTime(2026, 12, 18, 6, 0, second)));
+      await tester.pump();
+    }
+    final brakes = socket.sent.where((message) => message.$1 == 'event:hardBrake').toList();
+    expect(brakes, hasLength(1));
+    expect(brakes.single.$2, containsPair('speedBefore', 72.0));
+    expect(brakes.single.$2, containsPair('heading', 170.0));
+    expect(trip.notice, isNotNull);
+    trip.endTrip();
+    await tester.pump(AppConfig.noticeDuration);
+    expect(trip.notice, isNull);
   });
 
   testWidgets('announces the trip again after reconnecting', (tester) async {

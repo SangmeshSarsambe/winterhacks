@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -11,22 +12,34 @@ import 'location_service.dart';
 class DemoLocationService extends LocationService {
   static const _distance = Distance();
 
-  /// Waits at the start of the road, and drives from there once the trip starts.
+  /// True from pressing the brake until driving on.
+  bool braking = false;
+
+  /// Waits among the simulated cars' starting places, and drives off once the trip starts.
   @override
   Stream<Position> watchPosition({required bool tripActive}) async* {
     final road = await _loadRoad();
     if (!tripActive) {
-      yield positionAt(road, 0, speedKmh: 0);
+      yield positionAt(road, AppConfig.demoStartM, speedKmh: 0);
       return;
     }
-    const metresPerSecond = AppConfig.demoSpeedKmh / 3.6;
+    braking = false;
+    var travelledM = AppConfig.demoStartM;
+    var speedKmh = AppConfig.demoSpeedKmh;
     final clock = Stopwatch()..start();
     while (true) {
-      final travelledM = metresPerSecond * clock.elapsedMilliseconds / 1000;
-      yield positionAt(road, travelledM, speedKmh: AppConfig.demoSpeedKmh);
+      yield positionAt(road, travelledM, speedKmh: speedKmh);
       await Future<void>.delayed(AppConfig.locationSendInterval);
+      final seconds = clock.elapsedMilliseconds / 1000;
+      clock.reset();
+      speedKmh = nextSpeedKmh(speedKmh, seconds, braking: braking);
+      travelledM += speedKmh / 3.6 * seconds;
     }
   }
+
+  static double nextSpeedKmh(double speedKmh, double seconds, {required bool braking}) => braking
+      ? max(0, speedKmh - AppConfig.demoBrakingKmhPerSecond * seconds)
+      : min(AppConfig.demoSpeedKmh, speedKmh + AppConfig.demoAccelerationKmhPerSecond * seconds);
 
   static Future<List<LatLng>> _loadRoad() async {
     final geoJson = jsonDecode(await rootBundle.loadString('assets/demo-road.geojson'));

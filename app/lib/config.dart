@@ -7,6 +7,20 @@ class AppConfig {
   static const minHeadingSpeedKmh = 5.0;
   static const demoSpeedKmh = 80.0;
 
+  /// Demo drive starts between simulated cars 9 and 10, so there is traffic ahead and behind.
+  static const demoStartM = 975.0;
+  static const demoBrakingKmhPerSecond = 40.0;
+  static const demoAccelerationKmhPerSecond = 10.0;
+
+  // Hard brake: speed drops by more than this within the window.
+  static const hardBrakeDropKmh = 25.0;
+  static const hardBrakeWindow = Duration(milliseconds: 2200); // 2 s, plus some GPS timing slack
+  static const hardBrakeCooldown = Duration(seconds: 10);
+  static const minDetectionSpeedKmh = 25.0;
+  static const speedReadingsToAverage = 2;
+
+  static const noticeDuration = Duration(seconds: 8);
+
   static const alertDuration = Duration(seconds: 10);
   static const alertVibrationPattern = [0, 600, 200, 600, 200, 600]; // wait, buzz, ... in ms
   static const voiceLanguage = 'en-IN';

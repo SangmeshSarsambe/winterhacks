@@ -241,11 +241,13 @@ class _TripPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = switch ((trip.connected, trip.tripActive)) {
-      (false, _) => 'Connecting to the server…',
-      (true, true) => 'Trip active. You will be warned about crashes ahead.',
-      (true, false) => 'Connected. Start a trip to get warnings.',
-    };
+    final status =
+        trip.notice ??
+        switch ((trip.connected, trip.tripActive)) {
+          (false, _) => 'Connecting to the server…',
+          (true, true) => 'Trip active. You will be warned about crashes ahead.',
+          (true, false) => 'Connected. Start a trip to get warnings.',
+        };
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -260,6 +262,14 @@ class _TripPanel extends StatelessWidget {
               value: trip.demoDrive,
               onChanged: trip.tripActive ? null : trip.setDemoDrive,
             ),
+            if (trip.demoDrive && trip.tripActive) ...[
+              OutlinedButton(
+                onPressed: () => trip.setDemoBraking(!trip.demoBraking),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                child: Text(trip.demoBraking ? 'Drive on' : 'Brake hard'),
+              ),
+              const SizedBox(height: 12),
+            ],
             FilledButton(
               onPressed: trip.tripActive ? trip.endTrip : (canStart ? trip.startTrip : null),
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
