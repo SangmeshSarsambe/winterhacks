@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { getActiveHazards } from './hazards.js';
+import { getActiveHazards, hasReported } from './hazards.js';
 import { findVehiclesBehind } from './matcher.js';
 import { getVisibility } from './visibility.js';
 
@@ -7,6 +7,12 @@ const LEVELS = ['headsup', 'reminder', 'urgent']; // least to most serious
 const HAZARD_NAMES = { crash: 'Accident', stopped: 'Vehicle stopped' };
 
 const sentLevels = new Map(); // "hazardId vehicleId" -> most serious level sent
+
+// Leaves out vehicles that are part of the incident themselves.
+function vehiclesToWarn(hazard, vehicles) {
+  const others = vehicles.filter((vehicle) => !hasReported(hazard.hazardId, vehicle.vehicleId));
+  return findVehiclesBehind(hazard, others, config.reminderDistanceM);
+}
 
 function levelFor(distanceM) {
   return distanceM <= config.warnDistanceM ? 'urgent' : 'reminder';
@@ -34,7 +40,7 @@ function buildAlert(hazard, distanceM, level) {
 export function dispatchAlerts(vehicles, send) {
   for (const hazard of getActiveHazards()) {
     let sentCount = 0;
-    for (const { vehicle, distanceM } of findVehiclesBehind(hazard, vehicles, config.reminderDistanceM)) {
+    for (const { vehicle, distanceM } of vehiclesToWarn(hazard, vehicles)) {
       const key = `${hazard.hazardId} ${vehicle.vehicleId}`;
       const level = levelFor(distanceM);
       if (LEVELS.indexOf(level) <= LEVELS.indexOf(sentLevels.get(key))) continue;
@@ -52,7 +58,7 @@ export function dispatchAlerts(vehicles, send) {
 export function withAlertLevels(vehicles) {
   const current = new Map();
   for (const hazard of getActiveHazards()) {
-    for (const { vehicle, distanceM } of findVehiclesBehind(hazard, vehicles, config.reminderDistanceM)) {
+    for (const { vehicle, distanceM } of vehiclesToWarn(hazard, vehicles)) {
       const level = levelFor(distanceM);
       if (LEVELS.indexOf(level) > LEVELS.indexOf(current.get(vehicle.vehicleId))) current.set(vehicle.vehicleId, level);
     }

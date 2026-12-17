@@ -10,7 +10,7 @@ const HAZARD_FOR_EVENT = {
 // Turns a hard brake or crash into a hazard and warns everyone behind it.
 export function handleDangerEvent(event, report, { io, sendAlert }) {
   const hazard = addHazard({ ...HAZARD_FOR_EVENT[event], ...report });
-  console.log(`[events] ${event} from ${report.vehicleId} created ${hazard.hazardId}`);
+  console.log(`[events] ${event} from ${report.vehicleId} is ${hazard.type} hazard ${hazard.hazardId}`);
   dispatchAlerts(getActiveVehicles(), sendAlert);
   io.emit('hazard:new', hazard);
 }

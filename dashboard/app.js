@@ -21,7 +21,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(map);
 
 const cars = new Map(); // vehicleId -> { marker, dot, track }, where track is [{ time, latLng }]
-const hazards = new Map(); // hazardId -> { hazard, marker }
+const hazards = new Map(); // hazardId -> { hazard, marker, reporters }
 let hasFitted = false;
 let zooming = false;
 let clockOffsetMs = Infinity; // browser clock minus server clock
@@ -77,6 +77,8 @@ function markSelectedCar() {
 }
 
 function showHazard(hazard) {
+  // A merged hazard names only its latest reporter, so remember the earlier ones.
+  const reporters = new Set(hazards.get(hazard.hazardId)?.reporters).add(hazard.reportedBy);
   removeHazard(hazard.hazardId);
   const ring = document.createElement('div');
   ring.className = 'hazard';
@@ -88,7 +90,7 @@ function showHazard(hazard) {
   })
     .bindTooltip(HAZARD_LABELS[hazard.type] ?? 'Hazard', { permanent: true, direction: 'right', offset: [24, 0] })
     .addTo(map);
-  hazards.set(hazard.hazardId, { hazard, marker });
+  hazards.set(hazard.hazardId, { hazard, marker, reporters });
 }
 
 function removeHazard(hazardId) {
@@ -123,7 +125,7 @@ function showVehicles(vehicles) {
   for (const vehicle of vehicles) {
     clockOffsetMs = Math.min(clockOffsetMs, Date.now() - Date.parse(vehicle.updatedAt));
   }
-  const stoppedIds = new Set([...hazards.values()].map(({ hazard }) => hazard.reportedBy));
+  const stoppedIds = new Set([...hazards.values()].flatMap(({ reporters }) => [...reporters]));
   const activeIds = new Set(vehicles.map((vehicle) => vehicle.vehicleId));
   for (const [vehicleId, { marker }] of cars) {
     if (!activeIds.has(vehicleId)) {

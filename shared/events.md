@@ -180,8 +180,10 @@ Shown to drivers and used for advice only.
 
 ### Hazard lifetime
 
-- Events within about 100 m and 2 minutes, in the same direction, merge into one hazard.
-- `stopped` expires after about 10 minutes and `crash` after about 60 minutes, unless renewed.
+- Events within about 100 m and 2 minutes, in the same direction, merge into one hazard. It keeps its `hazardId`.
+- A merged hazard is at the rearmost event, which approaching drivers reach first. If any event was a crash, it is a `crash`. `reportedBy` is the latest reporter.
+- `stopped` expires after about 10 minutes and `crash` after about 60 minutes. A merged event renews the hazard.
+- Vehicles that reported a hazard are not warned about it.
 
 ## REST API
 
@@ -228,7 +230,7 @@ Returns `200`:
 
 ### `GET /api/hazards`
 
-Returns `200`, where `hazards` is a list of [Hazard](#hazard). Without `bbox`, returns all active hazards.
+Returns `200`, where `hazards` is a list of [Hazard](#hazard). Without `bbox`, returns all active hazards. An invalid `bbox` returns `400`.
 
 ```json
 { "hazards": [] }

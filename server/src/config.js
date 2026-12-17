@@ -15,6 +15,9 @@ export const config = {
   visibilityCategories: ['clear', 'moderate', 'dense', 'very_dense'],
   defaultVisibility: process.env.DEFAULT_VISIBILITY ?? 'dense',
 
+  // Events this close together are one incident.
+  mergeDistanceM: 100,
+  mergeWindowMs: 2 * 60 * 1000,
   hazardLifetimeMs: {
     stopped: 10 * 60 * 1000,
     crash: 60 * 60 * 1000,

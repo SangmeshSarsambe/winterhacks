@@ -19,6 +19,7 @@ let phoneTimer;
 let vehicles = [];
 let phoneAlerts = [];
 let hazards = [];
+let clearedIds = [];
 
 function run(folder, env) {
   const cwd = fileURLToPath(new URL(`../../${folder}`, import.meta.url));
@@ -56,6 +57,7 @@ before(async () => {
   dashboard.on('connect', () => dashboard.emit('dashboard:join'));
   dashboard.on('vehicles:snapshot', (snapshot) => { vehicles = snapshot.vehicles; });
   dashboard.on('hazard:new', (hazard) => hazards.push(hazard));
+  dashboard.on('hazard:cleared', ({ hazardId }) => clearedIds.push(hazardId));
 
   phone = io(SERVER_URL, { forceNew: true });
   phone.on('alert:ahead', (alert) => phoneAlerts.push(alert));
@@ -69,6 +71,7 @@ beforeEach(async () => {
   await waitFor('a clean start', () => vehicles.every((v) => v.alertLevel === null), 5000);
   phoneAlerts = [];
   hazards = [];
+  clearedIds = [];
 });
 
 after(() => {
@@ -103,4 +106,27 @@ test('a phone crash reaches the dashboard, and cars behind slow down', async () 
   await waitFor('cars ahead to pass 40 km/h', () => carNumbers((v) => v.speedKmh > 40).length >= 9, 10000);
   const slow = carNumbers((v) => v.speedKmh <= 30);
   assert.deepEqual(slow, warned);
+});
+
+test('the API finds a hazard by map area, and clears it for everyone', async () => {
+  command('crash', 5);
+  await waitFor('the hazard', () => hazards.length > 0, 2000);
+  const [{ hazardId, lat, lng }] = hazards;
+
+  const idsIn = async (...bbox) => {
+    const response = await fetch(`${SERVER_URL}/api/hazards?bbox=${bbox.join(',')}`);
+    return (await response.json()).hazards.map((hazard) => hazard.hazardId);
+  };
+  assert.deepEqual(await idsIn(lng - 0.01, lat - 0.01, lng + 0.01, lat + 0.01), [hazardId]);
+  assert.deepEqual(await idsIn(lng + 0.01, lat + 0.01, lng + 0.02, lat + 0.02), []);
+  for (const bad of ['1,2,3', '1,2,3,x', '1,,3,4']) {
+    assert.equal((await fetch(`${SERVER_URL}/api/hazards?bbox=${bad}`)).status, 400);
+  }
+
+  const clear = () => fetch(`${SERVER_URL}/api/hazards/${hazardId}/clear`, { method: 'POST' });
+  const response = await clear();
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { hazardId, status: 'cleared' });
+  await waitFor('hazard:cleared', () => clearedIds.includes(hazardId), 2000);
+  assert.equal((await clear()).status, 404);
 });

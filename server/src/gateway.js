@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dispatchAlerts, forgetSentAlerts, withAlertLevels } from './alerts.js';
 import { config } from './config.js';
 import { handleDangerEvent } from './events.js';
-import { removeAllHazards } from './hazards.js';
+import { removeAllHazards, removeExpiredHazards } from './hazards.js';
 import { getActiveVehicles, removeVehicle, updateVehicle } from './tracker.js';
 import { getVisibility, setVisibility } from './visibility.js';
 
@@ -108,6 +108,10 @@ export function registerGateway(io) {
   });
 
   setInterval(() => {
+    for (const hazardId of removeExpiredHazards()) {
+      io.emit('hazard:cleared', { hazardId });
+      console.log(`[hazards] ${hazardId} expired`);
+    }
     io.to(DASHBOARDS).emit('vehicles:snapshot', { vehicles: withAlertLevels(getActiveVehicles()) });
   }, config.snapshotIntervalMs);
 }
