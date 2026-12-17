@@ -9,13 +9,10 @@ export const config = {
   maxHeadingDifferenceDeg: 45,
   maxBearingOffsetDeg: 30,
   maxSnapDistanceM: 50,
-  warnDistanceM: {
-    clear: 300,
-    moderate: 500,
-    dense: 1000,
-    very_dense: 1500,
-  },
+  warnDistanceM: 1500, // the same in any weather, so a wrong fog estimate never delays a warning
   reminderDistanceM: 2000,
+  // Shown to drivers and used for advice only.
+  visibilityCategories: ['clear', 'moderate', 'dense', 'very_dense'],
   defaultVisibility: process.env.DEFAULT_VISIBILITY ?? 'dense',
 
   hazardLifetimeMs: {

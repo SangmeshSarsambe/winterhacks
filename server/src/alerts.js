@@ -9,7 +9,7 @@ const HAZARD_NAMES = { crash: 'Accident', stopped: 'Vehicle stopped' };
 const sentLevels = new Map(); // "hazardId vehicleId" -> most serious level sent
 
 function levelFor(distanceM) {
-  return distanceM <= getVisibility().warnDistanceM ? 'urgent' : 'reminder';
+  return distanceM <= config.warnDistanceM ? 'urgent' : 'reminder';
 }
 
 function formatDistance(distanceM) {
@@ -18,7 +18,7 @@ function formatDistance(distanceM) {
 }
 
 function buildAlert(hazard, distanceM, level) {
-  const advice = getVisibility().category === 'very_dense' ? 'Slow to 30 km/h.' : 'Slow down.';
+  const advice = getVisibility() === 'very_dense' ? 'Slow to 30 km/h.' : 'Slow down.';
   const warning = `${HAZARD_NAMES[hazard.type]} ${formatDistance(distanceM)} ahead.`;
   return {
     hazardId: hazard.hazardId,
@@ -43,8 +43,7 @@ export function dispatchAlerts(vehicles, send) {
       sentCount += 1;
     }
     if (sentCount > 0) {
-      const { category, warnDistanceM } = getVisibility();
-      console.log(`[matcher] warned ${sentCount} vehicles for ${hazard.hazardId} (${category}, ${warnDistanceM} m)`);
+      console.log(`[matcher] warned ${sentCount} vehicles for ${hazard.hazardId}`);
     }
   }
 }

@@ -50,12 +50,11 @@ test('ignores a vehicle on another road, but allows for GPS error', () => {
   assert.deepEqual(warnedIds([vehicle('other-road', 0, offset(150)), vehicle('gps-error', 0, offset(15))]), ['gps-error']);
 });
 
-for (const [category, limitM] of Object.entries({ clear: 300, moderate: 500, dense: 1000, very_dense: 1500 })) {
-  test(`warns up to ${limitM} m in ${category} visibility`, () => {
-    const vehicles = [vehicle('inside', HAZARD_AT_M - limitM + 20), vehicle('outside', HAZARD_AT_M - limitM - 20)];
-    assert.deepEqual(warnedIds(vehicles, config.warnDistanceM[category]), ['inside']);
-  });
-}
+test('stops at the given distance', () => {
+  const limitM = config.warnDistanceM;
+  const vehicles = [vehicle('inside', HAZARD_AT_M - limitM + 20), vehicle('outside', HAZARD_AT_M - limitM - 20)];
+  assert.deepEqual(warnedIds(vehicles, limitM), ['inside']);
+});
 
 test('compares headings across north', () => {
   assert.equal(angleBetween(350, 10), 20);

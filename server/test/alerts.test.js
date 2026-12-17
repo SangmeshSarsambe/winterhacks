@@ -23,41 +23,43 @@ function dispatch(...vehicles) {
 }
 
 beforeEach(() => {
-  setVisibility('dense'); // urgent within 1000 m
+  setVisibility('dense');
   removeAllHazards();
   forgetSentAlerts();
   addHazard({ type: 'crash', severity: 'high', ...vehicle('crashed', 0) });
 });
 
-test('sends urgent inside the warning distance and reminder up to 2 km', () => {
-  const sent = dispatch(vehicle('near', 400), vehicle('far', 1500), vehicle('too-far', 2100));
+test('sends urgent within 1.5 km and reminder up to 2 km', () => {
+  const sent = dispatch(vehicle('near', 400), vehicle('far', 1700), vehicle('too-far', 2100));
   assert.deepEqual(sent.map(({ vehicleId, level, message }) => ({ vehicleId, level, message })), [
     { vehicleId: 'near', level: 'urgent', message: 'Accident 400 m ahead. Slow down.' },
-    { vehicleId: 'far', level: 'reminder', message: 'Accident 1.5 km ahead.' },
+    { vehicleId: 'far', level: 'reminder', message: 'Accident 1.7 km ahead.' },
   ]);
 });
 
 test('sends each level once as a vehicle approaches', () => {
-  const levels = [2100, 1500, 1400, 900, 800, 50, -50].flatMap((m) => dispatch(vehicle('car', m)).map((a) => a.level));
+  const levels = [2100, 1900, 1700, 1400, 800, 50, -50].flatMap((m) => dispatch(vehicle('car', m)).map((a) => a.level));
   assert.deepEqual(levels, ['reminder', 'urgent']);
 });
 
 test('does not step back down to a reminder', () => {
-  assert.equal(dispatch(vehicle('car', 900)).length, 1);
-  setVisibility('clear');
-  assert.deepEqual(dispatch(vehicle('car', 850)), []);
+  assert.equal(dispatch(vehicle('car', 1490))[0].level, 'urgent');
+  assert.deepEqual(dispatch(vehicle('car', 1510)), []);
 });
 
 test('alertLevel is the current level and clears after passing', () => {
-  const vehicles = [vehicle('near', 400), vehicle('far', 1500), vehicle('passed', -50)];
+  const vehicles = [vehicle('near', 400), vehicle('far', 1700), vehicle('passed', -50)];
   assert.deepEqual(withAlertLevels(vehicles).map((v) => v.alertLevel), ['urgent', 'reminder', null]);
 });
 
-test('thicker fog upgrades a reminder to urgent, with the 30 km/h advice', () => {
-  const car = vehicle('car', 1400);
-  assert.equal(dispatch(car)[0].level, 'reminder');
-  setVisibility('very_dense');
-  const [alert] = dispatch(car);
-  assert.equal(alert.level, 'urgent');
-  assert.equal(alert.message, 'Accident 1.4 km ahead. Slow to 30 km/h.');
+test('visibility changes the advice, never who is warned', () => {
+  const messages = ['clear', 'moderate', 'dense', 'very_dense'].map((category) => {
+    forgetSentAlerts();
+    setVisibility(category);
+    const sent = dispatch(vehicle('near', 1400), vehicle('far', 1700));
+    assert.deepEqual(sent.map((alert) => alert.level), ['urgent', 'reminder']);
+    return sent[0].message;
+  });
+  assert.equal(messages[0], 'Accident 1.4 km ahead. Slow down.');
+  assert.equal(messages[3], 'Accident 1.4 km ahead. Slow to 30 km/h.');
 });

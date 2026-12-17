@@ -32,7 +32,7 @@ const simCommand = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reset') }),
 ]);
 
-const visibility = z.object({ category: z.enum(Object.keys(config.warnDistanceM)) });
+const visibility = z.object({ category: z.enum(config.visibilityCategories) });
 
 const vehicleRoom = (vehicleId) => `vehicle:${vehicleId}`;
 
@@ -54,7 +54,7 @@ export function registerGateway(io) {
 
   io.on('connection', (socket) => {
     console.log(`[gateway] connected ${socket.id}`);
-    socket.emit('visibility:changed', getVisibility());
+    socket.emit('visibility:changed', { category: getVisibility() });
     socket.on('disconnect', () => console.log(`[gateway] disconnected ${socket.id}`));
 
     socket.on('dashboard:join', () => {
@@ -89,11 +89,9 @@ export function registerGateway(io) {
 
     onValid(socket, 'visibility:set', visibility, ({ category }) => {
       setVisibility(category);
-      io.emit('visibility:changed', getVisibility());
+      io.emit('visibility:changed', { category });
       console.log(`[gateway] visibility set to ${category}`);
-      // Thicker fog can bring more vehicles inside the warning distance.
-      dispatchAlerts(getActiveVehicles(), sendAlert);
-    });
+      });
 
     onValid(socket, 'sim:command', simCommand, (command) => {
       if (!socket.rooms.has(DASHBOARDS)) {

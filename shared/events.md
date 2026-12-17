@@ -112,7 +112,7 @@ The payload is a [Hazard](#hazard). A repeated `hazardId` means the hazard was m
 Sent to every client on connection and after each change.
 
 ```json
-{ "category": "very_dense", "warnDistanceM": 1500 }
+{ "category": "very_dense" }
 ```
 
 ### `dashboard:join`
@@ -152,25 +152,31 @@ All must be true:
 
 1. The vehicle and hazard headings differ by less than 45°, allowing for the 0/360 wrap.
 2. The bearing from vehicle to hazard is within 30° of the vehicle's heading.
-3. The hazard is within the distance for the alert level.
+3. The hazard is within 2 km, or anywhere ahead on the planned route.
 4. Both are on the same road or route line.
 
 ### Warning distance
 
-| Category | Visibility | Warn within |
+Vehicles within 1,500 m get an `urgent` alert, whatever the visibility. A wrong or missing fog estimate must never delay a warning.
+
+### Visibility
+
+Shown to drivers and used for advice only.
+
+| Category | Visibility | Advice in `urgent` messages |
 |---|---|---|
-| `clear` | Over 500 m | 300 m |
-| `moderate` | 200–500 m | 500 m |
-| `dense` | 50 m to below 200 m | 1,000 m |
-| `very_dense` | Below 50 m | 1,500 m, and the message says "Slow to 30 km/h" |
+| `clear` | Over 500 m | "Slow down" |
+| `moderate` | 200–500 m | "Slow down" |
+| `dense` | 50 m to below 200 m | "Slow down" |
+| `very_dense` | Below 50 m | "Slow to 30 km/h" |
 
 ### Alert levels
 
 | Situation | `level` | App behaviour |
 |---|---|---|
 | On the planned route, over 2 km away | `headsup` | Quiet notification |
-| From 2 km to the warning distance | `reminder` | Yellow banner, sound and voice |
-| Inside the warning distance | `urgent` | Large red banner, sound, voice and vibration |
+| From 2 km to 1.5 km away | `reminder` | Yellow banner, sound and voice |
+| Within 1.5 km | `urgent` | Large red banner, sound, voice and vibration |
 
 ### Hazard lifetime
 
