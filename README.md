@@ -56,7 +56,7 @@ Change **Visibility** to see the fog-aware warning distance: the thicker the fog
 
 ```bash
 cd server
-npm test
+npm test    # includes an end-to-end run of the server and simulator
 ```
 
 ### Mobile app
