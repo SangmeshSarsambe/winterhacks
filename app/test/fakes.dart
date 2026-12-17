@@ -12,6 +12,10 @@ class FakeLocationService extends LocationService {
   FakeLocationService(this.streams);
 
   final List<Stream<Position>> streams;
+  bool ready = true;
+
+  @override
+  Future<bool> isReady() async => ready;
 
   @override
   Stream<Position> watchPosition({required bool tripActive}) {

@@ -47,6 +47,8 @@ class TripController extends ChangeNotifier {
   var _crashes = CrashDetector();
   StreamSubscription<double>? _accelerationSubscription;
   Timer? _noticeTimer;
+  final _jolts = <DateTime>[];
+  bool _inJolt = false;
 
   bool get demoBraking => _demo.braking;
 
@@ -57,6 +59,11 @@ class TripController extends ChangeNotifier {
     _subscription = (demoDrive ? _demo : locationService)
         .watchPosition(tripActive: tripActive)
         .listen(_onPosition, onError: _onError);
+  }
+
+  /// Picks up by itself after the driver turns location on or allows it in settings.
+  Future<void> retryIfLocationFixed() async {
+    if (error != null && await locationService.isReady()) await watchPosition();
   }
 
   Future<void> setDemoDrive(bool enabled) async {
@@ -71,7 +78,11 @@ class TripController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void demoCrash() => _onAcceleration(AppConfig.demoCrashG);
+  void demoCrash() {
+    _crashes.addAcceleration(DateTime.now(), AppConfig.demoCrashG);
+    _demo.crash();
+    notifyListeners();
+  }
 
   void demoDriveOn() {
     _demo.driveOn();
@@ -114,12 +125,22 @@ class TripController extends ChangeNotifier {
   }
 
   void _onAcceleration(double g) {
-    _crashes.addAcceleration(DateTime.now(), g);
-    // In demo drive, shaking the phone hard enough crashes the pretend car.
-    if (demoDrive && g >= AppConfig.crashImpactG && !_demo.braking) {
-      _demo.crash();
-      notifyListeners();
-    }
+    final now = DateTime.now();
+    _crashes.addAcceleration(now, g);
+    if (demoDrive && !_demo.braking && _isHardShake(now, g)) demoCrash();
+  }
+
+  /// Several jolts in a row, because one sudden movement is not a crash.
+  bool _isHardShake(DateTime now, double g) {
+    final wasInJolt = _inJolt;
+    _inJolt = g >= AppConfig.crashImpactG;
+    if (!_inJolt || wasInJolt) return false;
+    _jolts
+      ..removeWhere((jolt) => now.difference(jolt) > AppConfig.demoShakeWindow)
+      ..add(now);
+    if (_jolts.length < AppConfig.demoShakeJolts) return false;
+    _jolts.clear();
+    return true;
   }
 
   void _detectDanger(Position newPosition) {

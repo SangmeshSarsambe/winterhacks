@@ -24,8 +24,28 @@ class AppConfig {
   static const crashMinSpeedKmh = 60.0;
   static const crashStoppedKmh = 5.0;
   static const crashWindow = Duration(seconds: 6);
+
+  // Confidence: up to 100 points for a strong impact, a sudden stop and a phone that did not just fall.
+  static const crashMinConfidence = 50;
+  static const crashWeakImpactPoints = 10;
+  static const crashStrongImpactPoints = 30;
+  static const crashStrongImpactG = 6.0;
+  static const crashSuddenStopPoints = 40;
+  static const crashSuddenStop = Duration(milliseconds: 1500); // full points up to here
+  static const crashSlowStop = Duration(seconds: 5); // no points from here
+  static const crashNoFallPoints = 30;
+
+  /// A falling phone is weightless until it lands.
+  static const freeFallG = 0.4;
+  static const freeFallMinTime = Duration(milliseconds: 100);
+  static const freeFallBeforeImpact = Duration(milliseconds: 500);
+
   static const crashCountdownSeconds = 10;
   static const demoCrashG = 6.0;
+
+  /// In demo drive, this many separate jolts within the window crash the pretend car.
+  static const demoShakeJolts = 3;
+  static const demoShakeWindow = Duration(seconds: 2);
 
   static const noticeDuration = Duration(seconds: 8);
 

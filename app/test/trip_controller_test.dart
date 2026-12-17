@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dhundh_kavach/config.dart';
+import 'package:dhundh_kavach/services/location_service.dart';
 import 'package:dhundh_kavach/services/trip_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -108,6 +109,45 @@ void main() {
     await driveAt(tester, [20]);
     expect(trip.crashCountdown.secondsLeft, isNull);
     trip.endTrip();
+  });
+
+  testWidgets('demo drive ignores one sudden movement, but crashes on a hard shake', (tester) async {
+    trip.demoDrive = true;
+    trip.startTrip();
+    await tester.pump();
+    sensors.acceleration
+      ..add(5)
+      ..add(5)
+      ..add(1);
+    expect(trip.demoBraking, isFalse);
+    for (var i = 0; i < 2; i++) {
+      sensors.acceleration
+        ..add(5)
+        ..add(1);
+    }
+    expect(trip.demoBraking, isTrue);
+    trip.endTrip();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('finds the position by itself once a location problem is fixed', (tester) async {
+    final location = trip.locationService as FakeLocationService;
+    trip.watchPosition();
+    await tester.pump();
+    positions.addError(const LocationException('Turned off'));
+    await tester.pump();
+    expect(trip.error, isNotNull);
+
+    location.ready = false;
+    await trip.retryIfLocationFixed();
+    expect(trip.error, isNotNull);
+
+    location.ready = true;
+    await trip.retryIfLocationFixed();
+    positions.add(positionWith());
+    await tester.pump();
+    expect(trip.error, isNull);
+    expect(trip.position, isNotNull);
   });
 
   testWidgets('announces the trip again after reconnecting', (tester) async {

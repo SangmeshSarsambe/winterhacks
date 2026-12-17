@@ -12,15 +12,18 @@ class LocationException implements Exception {
 }
 
 class LocationService {
+  /// Whether location is allowed and turned on. Never shows a prompt.
+  Future<bool> isReady() async {
+    final permission = await Geolocator.checkPermission();
+    return (permission == LocationPermission.whileInUse || permission == LocationPermission.always) &&
+        await Geolocator.isLocationServiceEnabled();
+  }
+
   /// Asks for permission if needed, then streams the phone's position.
   ///
   /// During a trip, Android keeps streaming with the screen off,
   /// using a foreground service with a visible notification.
   Stream<Position> watchPosition({required bool tripActive}) async* {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      throw const LocationException('Location is turned off. Turn it on and try again.');
-    }
-
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
@@ -30,6 +33,10 @@ class LocationService {
         'Dhundh Kavach needs your location to warn you about crashes ahead. '
         'Allow location access in your settings, then try again.',
       );
+    }
+
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw const LocationException('Location is turned off. Turn it on and try again.');
     }
 
     final useForegroundService = tripActive && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;

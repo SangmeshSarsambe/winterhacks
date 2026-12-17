@@ -75,7 +75,7 @@ To get a warning without driving, with the simulator running:
 1. On the dashboard, press **Reset**. In the app, turn on **Demo drive**, which places you between cars 9 and 10.
 2. Press **Start** on the dashboard and **Start trip** in the app.
 3. On the dashboard, crash car 1. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map.
-4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown. On a phone with a motion sensor, a hard shake during a demo drive counts as a crash too.
+4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown. On a phone with a motion sensor, shaking it hard several times during a demo drive counts as a crash too.
 
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
 

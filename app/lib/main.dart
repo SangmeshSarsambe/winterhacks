@@ -25,13 +25,15 @@ Future<void> main() async {
     socketService: socketService,
     crashCountdown: CrashCountdown(announcer: announcer),
   );
-  trip.watchPosition();
   runApp(
     DhundhKavachApp(
       trip: trip,
       alerts: AlertController(socketService: socketService, announcer: announcer),
     ),
   );
+  // Android can only show the permission prompt once the app is on screen.
+  WidgetsBinding.instance.addPostFrameCallback((_) => trip.watchPosition());
+  AppLifecycleListener(onResume: trip.retryIfLocationFixed);
 }
 
 class DhundhKavachApp extends StatelessWidget {
