@@ -41,3 +41,5 @@ Setup for the other components will be added as they land.
 | [Socket.IO](https://socket.io) | Live connection | MIT |
 | [Zod](https://zod.dev) | Input validation | MIT |
 | [dotenv](https://github.com/motdotla/dotenv) | Configuration | BSD-2-Clause |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Road data, © OpenStreetMap contributors | ODbL 1.0 |
+| [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |
