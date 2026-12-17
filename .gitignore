@@ -1,0 +1,34 @@
+# Local-only planning files
+CLAUDE.md
+PLAN.md
+IDEA.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.jks
+*.keystore
+key.properties
+
+# Node
+node_modules/
+npm-debug.log*
+coverage/
+
+# Flutter / Dart / Android
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.gradle/
+local.properties
+
+# Editors and OS
+.idea/
+.vscode/
+.claude/
+*.iml
+.DS_Store
+Thumbs.db
