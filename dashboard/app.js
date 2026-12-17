@@ -1,32 +1,96 @@
 // The server hosts this page; add ?server=https://... when it is hosted elsewhere.
 const serverUrl = new URLSearchParams(location.search).get('server') ?? location.origin;
-const COLOURS = { normal: '#1e9e4a', headsup: '#f2b705', reminder: '#f2b705', urgent: '#d92020', stopped: '#111' };
+// Cars are drawn this far behind live, so there is always a newer position to glide towards.
+// Covers one location update plus one snapshot, each about a second apart.
+const PLAYBACK_DELAY_MS = 2000;
+const MAX_SLIDE_M = 500; // longer moves, such as a reset, jump instead of sliding
+const KEEP_LEFT_PX = 10; // keeps the two directions apart when zoomed out
+const HAZARD_LABELS = { crash: 'Accident', stopped: 'Vehicle stopped' };
 
 const statusText = document.getElementById('status');
 const counterText = document.getElementById('counter');
 const visibilitySelect = document.getElementById('visibility');
+const carSelect = document.getElementById('car');
 const map = L.map('map').setView([28.2, 77.56], 12);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
 }).addTo(map);
 
-const markers = new Map();
-const hazards = new Map();
+const cars = new Map(); // vehicleId -> { marker, dot, track }, where track is [{ time, latLng }]
+const hazards = new Map(); // hazardId -> { hazard, marker }
 let hasFitted = false;
+let zooming = false;
+let clockOffsetMs = Infinity; // browser clock minus server clock
 let hazardSeenAt = null; // set until the next snapshot shows who was warned
 
-function createMarker(vehicle) {
-  const marker = L.circleMarker([vehicle.lat, vehicle.lng], {
-    radius: 7,
-    color: '#fff',
-    weight: 2,
-    fillOpacity: 1,
+// Simulated cars are called sim_1, sim_2... and can be controlled here. Phones cannot.
+const simCarNumber = (vehicleId) => /^sim_(\d+)$/.exec(vehicleId)?.[1] ?? null;
+
+// Leaflet rounds markers to whole pixels, which makes slow cars move in visible steps.
+const SmoothMarker = L.Marker.extend({
+  update() {
+    if (this._icon && this._map) this._setPos(this._map.project(this._latlng).subtract(this._map.getPixelOrigin()));
+    return this;
+  },
+});
+
+// Draws an element slightly to the driver's left, like traffic in India.
+function keepLeft(element, heading) {
+  const left = ((heading - 90) * Math.PI) / 180;
+  element.style.translate = `${Math.sin(left) * KEEP_LEFT_PX}px ${-Math.cos(left) * KEEP_LEFT_PX}px`;
+}
+
+function createCar(vehicle) {
+  const carNumber = simCarNumber(vehicle.vehicleId);
+  const dot = document.createElement('div');
+  dot.textContent = carNumber ?? 'App';
+  const marker = new SmoothMarker([vehicle.lat, vehicle.lng], {
+    icon: L.divIcon({ html: dot, className: '', iconSize: [24, 24] }),
+    title: carNumber ? `Select car ${carNumber}` : 'A phone running the app',
+    zIndexOffset: carNumber ? 0 : 1000,
   }).addTo(map);
-  // An element rather than a string, so a vehicleId is never treated as HTML.
-  marker.label = document.createElement('span');
-  marker.bindTooltip(marker.label);
-  return marker;
+  if (carNumber) {
+    marker.on('click', () => selectCar(carNumber));
+    addCarOption(carNumber);
+  }
+  return { marker, dot, track: [] };
+}
+
+function addCarOption(carNumber) {
+  if ([...carSelect.options].some((option) => option.value === carNumber)) return;
+  const next = [...carSelect.options].find((option) => Number(option.value) > Number(carNumber)) ?? null;
+  carSelect.add(new Option(`Car ${carNumber}`, carNumber), next);
+  if (carNumber === '5') selectCar('5'); // a good first choice: plenty of cars behind it
+}
+
+function selectCar(carNumber) {
+  carSelect.value = carNumber;
+  markSelectedCar();
+}
+
+function markSelectedCar() {
+  for (const [vehicleId, { dot }] of cars) dot.classList.toggle('selected', simCarNumber(vehicleId) === carSelect.value);
+}
+
+function showHazard(hazard) {
+  removeHazard(hazard.hazardId);
+  const ring = document.createElement('div');
+  ring.className = 'hazard';
+  keepLeft(ring, hazard.heading);
+  const marker = L.marker([hazard.lat, hazard.lng], {
+    icon: L.divIcon({ html: ring, className: '', iconSize: [80, 80] }),
+    interactive: false,
+    zIndexOffset: -1000,
+  })
+    .bindTooltip(HAZARD_LABELS[hazard.type] ?? 'Hazard', { permanent: true, direction: 'right', offset: [24, 0] })
+    .addTo(map);
+  hazards.set(hazard.hazardId, { hazard, marker });
+}
+
+function removeHazard(hazardId) {
+  hazards.get(hazardId)?.marker.remove();
+  hazards.delete(hazardId);
 }
 
 function showWarnedCount(vehicles) {
@@ -37,33 +101,74 @@ function showWarnedCount(vehicles) {
   hazardSeenAt = null;
 }
 
+function addToTrack(track, vehicle) {
+  const time = Date.parse(vehicle.updatedAt);
+  const latLng = L.latLng(vehicle.lat, vehicle.lng);
+  const last = track.at(-1);
+  if (last && time <= last.time) return;
+  if (last && map.distance(last.latLng, latLng) > MAX_SLIDE_M) track.length = 0;
+  track.push({ time, latLng });
+}
+
 function showVehicles(vehicles) {
-  const stoppedIds = new Set([...hazards.values()].map((hazard) => hazard.reportedBy));
+  for (const vehicle of vehicles) {
+    clockOffsetMs = Math.min(clockOffsetMs, Date.now() - Date.parse(vehicle.updatedAt));
+  }
+  const stoppedIds = new Set([...hazards.values()].map(({ hazard }) => hazard.reportedBy));
   const activeIds = new Set(vehicles.map((vehicle) => vehicle.vehicleId));
-  for (const [vehicleId, marker] of markers) {
+  for (const [vehicleId, { marker }] of cars) {
     if (!activeIds.has(vehicleId)) {
       marker.remove();
-      markers.delete(vehicleId);
+      cars.delete(vehicleId);
     }
   }
 
   for (const vehicle of vehicles) {
-    if (!markers.has(vehicle.vehicleId)) markers.set(vehicle.vehicleId, createMarker(vehicle));
-    const marker = markers.get(vehicle.vehicleId);
-    marker.setLatLng([vehicle.lat, vehicle.lng]);
-    const state = stoppedIds.has(vehicle.vehicleId) ? 'stopped' : (vehicle.alertLevel ?? 'normal');
-    marker.setStyle({ fillColor: COLOURS[state] });
-    if (state === 'stopped') marker.bringToFront(); // never hidden under passing cars
-    marker.label.textContent = `${vehicle.vehicleId}: ${Math.round(vehicle.speedKmh)} km/h`;
+    if (!cars.has(vehicle.vehicleId)) cars.set(vehicle.vehicleId, createCar(vehicle));
+    const car = cars.get(vehicle.vehicleId);
+    const stopped = stoppedIds.has(vehicle.vehicleId);
+    const state = stopped ? 'stopped' : (vehicle.alertLevel ?? 'normal');
+    car.dot.className = `car ${state}`;
+    car.dot.classList.toggle('app', simCarNumber(vehicle.vehicleId) === null);
+    if (stopped) car.marker.setZIndexOffset(2000); // never hidden under passing cars
+    else car.marker.setZIndexOffset(simCarNumber(vehicle.vehicleId) ? 0 : 1000);
+
+    keepLeft(car.dot, vehicle.heading);
+    addToTrack(car.track, vehicle);
   }
+  markSelectedCar();
 
   if (!hasFitted && vehicles.length > 0) {
     map.fitBounds(L.latLngBounds(vehicles.map(({ lat, lng }) => [lat, lng])), { padding: [40, 40], maxZoom: 15 });
     hasFitted = true;
   }
-  statusText.textContent = `Live: ${vehicles.length} vehicles`;
+  statusText.textContent = `Live: ${vehicles.length} ${vehicles.length === 1 ? 'vehicle' : 'vehicles'}`;
   showWarnedCount(vehicles);
 }
+
+// Where a car was at the given server time, gliding between known positions.
+function positionAt(track, time) {
+  while (track.length > 1 && track[1].time <= time) track.shift();
+  const [from, to] = track;
+  if (!to || time <= from.time) return from.latLng;
+  const progress = (time - from.time) / (to.time - from.time);
+  return [
+    from.latLng.lat + (to.latLng.lat - from.latLng.lat) * progress,
+    from.latLng.lng + (to.latLng.lng - from.latLng.lng) * progress,
+  ];
+}
+
+function animate() {
+  if (!zooming) {
+    const time = Date.now() - clockOffsetMs - PLAYBACK_DELAY_MS;
+    for (const { marker, track } of cars.values()) marker.setLatLng(positionAt(track, time));
+  }
+  requestAnimationFrame(animate);
+}
+// Leaflet moves the markers itself while zooming.
+map.on('zoomstart', () => { zooming = true; });
+map.on('zoomend', () => { zooming = false; });
+requestAnimationFrame(animate);
 
 const socket = io(serverUrl);
 // Fires on reconnects too, so the dashboard rejoins its room and drops old hazards.
@@ -71,23 +176,24 @@ socket.on('connect', async () => {
   socket.emit('dashboard:join');
   const response = await fetch(`${serverUrl}/api/hazards`);
   const active = (await response.json()).hazards;
-  hazards.clear();
-  for (const hazard of active) hazards.set(hazard.hazardId, hazard);
+  for (const hazardId of [...hazards.keys()]) removeHazard(hazardId);
+  for (const hazard of active) showHazard(hazard);
 });
 socket.on('disconnect', () => { statusText.textContent = 'Disconnected. Reconnecting…'; });
 socket.on('connect_error', () => { statusText.textContent = `Cannot reach ${serverUrl}. Retrying…`; });
 socket.on('vehicles:snapshot', ({ vehicles }) => showVehicles(vehicles));
 socket.on('hazard:new', (hazard) => {
-  hazards.set(hazard.hazardId, hazard);
+  showHazard(hazard);
   hazardSeenAt = performance.now();
 });
-socket.on('hazard:cleared', ({ hazardId }) => hazards.delete(hazardId));
+socket.on('hazard:cleared', ({ hazardId }) => removeHazard(hazardId));
 
 socket.on('visibility:changed', ({ category, warnDistanceM }) => {
   visibilitySelect.value = category;
   document.getElementById('warn-distance').textContent = `Warns within ${warnDistanceM} m`;
 });
 visibilitySelect.addEventListener('change', () => socket.emit('visibility:set', { category: visibilitySelect.value }));
+carSelect.addEventListener('change', markSelectedCar);
 
 document.getElementById('controls').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -97,6 +203,6 @@ document.getElementById('controls').addEventListener('submit', (event) => {
     counterText.textContent = '';
     hasFitted = false; // show the cars at their starting positions again
   } else {
-    socket.emit('sim:command', { action, carNumber: document.getElementById('car-number').valueAsNumber });
+    socket.emit('sim:command', { action, carNumber: Number(carSelect.value) });
   }
 });
