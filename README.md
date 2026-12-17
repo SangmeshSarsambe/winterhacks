@@ -18,8 +18,26 @@ When a vehicle brakes hard, stops suddenly or crashes, app users behind it on th
 
 ## Setup
 
-Setup instructions will be added as each component lands.
+Needs Node.js 20 or newer.
+
+### Server
+
+```bash
+cd server
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Check it at http://localhost:3000/api/health, which returns `{"ok":true}`.
+
+Setup for the other components will be added as they land.
 
 ## Credits and licences
 
-Every library, data source and service used will be listed here with its licence as it is added.
+| Name | Used for | Licence |
+|---|---|---|
+| [Express](https://expressjs.com) | HTTP server | MIT |
+| [Socket.IO](https://socket.io) | Live connection | MIT |
+| [Zod](https://zod.dev) | Input validation | MIT |
+| [dotenv](https://github.com/motdotla/dotenv) | Configuration | BSD-2-Clause |
