@@ -161,7 +161,7 @@ All must be true:
 | `clear` | Over 500 m | 300 m |
 | `moderate` | 200–500 m | 500 m |
 | `dense` | 50 m to below 200 m | 1,000 m |
-| `very_dense` | Below 50 m | 1,500 m, and the message adds "Slow to 30 km/h" |
+| `very_dense` | Below 50 m | 1,500 m, and the message says "Slow to 30 km/h" |
 
 ### Alert levels
 

@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { handleDangerEvent } from './events.js';
 import { removeAllHazards } from './hazards.js';
 import { getActiveVehicles, updateVehicle } from './tracker.js';
+import { getVisibility, setVisibility } from './visibility.js';
 
 const DASHBOARDS = 'dashboards';
 
@@ -26,6 +27,8 @@ const simCommand = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reset') }),
 ]);
 
+const visibility = z.object({ category: z.enum(Object.keys(config.warnDistanceM)) });
+
 const vehicleRoom = (vehicleId) => `vehicle:${vehicleId}`;
 
 // Runs the handler only when the payload matches the schema (see shared/events.md).
@@ -46,6 +49,7 @@ export function registerGateway(io) {
 
   io.on('connection', (socket) => {
     console.log(`[gateway] connected ${socket.id}`);
+    socket.emit('visibility:changed', getVisibility());
     socket.on('disconnect', () => console.log(`[gateway] disconnected ${socket.id}`));
 
     socket.on('dashboard:join', () => {
@@ -69,6 +73,14 @@ export function registerGateway(io) {
     onValid(socket, 'event:crash', crash, (report) =>
       handleDangerEvent('event:crash', report, { io, sendAlert }),
     );
+
+    onValid(socket, 'visibility:set', visibility, ({ category }) => {
+      setVisibility(category);
+      io.emit('visibility:changed', getVisibility());
+      console.log(`[gateway] visibility set to ${category}`);
+      // Thicker fog can bring more vehicles inside the warning distance.
+      dispatchAlerts(getActiveVehicles(), sendAlert);
+    });
 
     onValid(socket, 'sim:command', simCommand, (command) => {
       if (!socket.rooms.has(DASHBOARDS)) {

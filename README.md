@@ -50,6 +50,8 @@ The server also serves the dashboard. Open http://localhost:3000 to see the cars
 
 Enter a car number and press **Crash** or **Hard brake**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** starts again.
 
+Change **Visibility** to see the fog-aware warning distance: the thicker the fog, the further back cars are warned.
+
 ### Tests
 
 ```bash

@@ -1,18 +1,15 @@
 import { config } from './config.js';
 import { getActiveHazards } from './hazards.js';
 import { findVehiclesBehind } from './matcher.js';
+import { getVisibility } from './visibility.js';
 
 const LEVELS = ['headsup', 'reminder', 'urgent']; // least to most serious
 const HAZARD_NAMES = { crash: 'Accident', stopped: 'Vehicle stopped' };
 
 const sentLevels = new Map(); // "hazardId vehicleId" -> most serious level sent
 
-function warnDistanceM() {
-  return config.warnDistanceM[config.defaultVisibility];
-}
-
 function levelFor(distanceM) {
-  return distanceM <= warnDistanceM() ? 'urgent' : 'reminder';
+  return distanceM <= getVisibility().warnDistanceM ? 'urgent' : 'reminder';
 }
 
 function formatDistance(distanceM) {
@@ -21,12 +18,13 @@ function formatDistance(distanceM) {
 }
 
 function buildAlert(hazard, distanceM, level) {
+  const advice = getVisibility().category === 'very_dense' ? 'Slow to 30 km/h.' : 'Slow down.';
   const warning = `${HAZARD_NAMES[hazard.type]} ${formatDistance(distanceM)} ahead.`;
   return {
     hazardId: hazard.hazardId,
     type: hazard.type,
     distanceM,
-    message: level === 'urgent' ? `${warning} Slow down.` : warning,
+    message: level === 'urgent' ? `${warning} ${advice}` : warning,
     severity: hazard.severity,
     level,
   };
@@ -45,9 +43,8 @@ export function dispatchAlerts(vehicles, send) {
       sentCount += 1;
     }
     if (sentCount > 0) {
-      console.log(
-        `[matcher] warned ${sentCount} vehicles for ${hazard.hazardId} (${config.defaultVisibility}, ${warnDistanceM()} m)`,
-      );
+      const { category, warnDistanceM } = getVisibility();
+      console.log(`[matcher] warned ${sentCount} vehicles for ${hazard.hazardId} (${category}, ${warnDistanceM} m)`);
     }
   }
 }

@@ -12,7 +12,7 @@
     h1 { margin: 0; font-size: 18px; }
     #controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid #ccd3da; }
     #controls input { width: 4em; }
-    #controls input, #controls button { font: inherit; padding: 4px 8px; }
+    #controls input, #controls button, #controls select { font: inherit; padding: 4px 8px; }
     #counter { font-weight: 600; }
     .legend { margin-left: auto; display: flex; gap: 12px; }
     .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; }
@@ -29,6 +29,15 @@
     <button type="submit" value="crash">Crash</button>
     <button type="submit" value="hardBrake">Hard brake</button>
     <button type="submit" value="reset" formnovalidate>Reset</button>
+    <label>Visibility
+      <select id="visibility">
+        <option value="clear">Clear</option>
+        <option value="moderate">Moderate</option>
+        <option value="dense">Dense fog</option>
+        <option value="very_dense">Very dense fog</option>
+      </select>
+    </label>
+    <span id="warn-distance"></span>
     <span id="counter" role="status"></span>
     <span class="legend">
       <span><i style="background: #1e9e4a"></i>Normal</span>

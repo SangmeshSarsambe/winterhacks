@@ -4,6 +4,7 @@ const COLOURS = { normal: '#1e9e4a', headsup: '#f2b705', reminder: '#f2b705', ur
 
 const statusText = document.getElementById('status');
 const counterText = document.getElementById('counter');
+const visibilitySelect = document.getElementById('visibility');
 const map = L.map('map').setView([28.2, 77.56], 12);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
@@ -30,9 +31,9 @@ function createMarker(vehicle) {
 
 function showWarnedCount(vehicles) {
   if (hazardSeenAt === null) return;
-  const warned = vehicles.filter((vehicle) => vehicle.alertLevel !== null).length;
+  const warned = vehicles.filter((vehicle) => vehicle.alertLevel === 'urgent').length;
   const seconds = ((performance.now() - hazardSeenAt) / 1000).toFixed(1);
-  counterText.textContent = `${warned} vehicles warned in ${seconds} s`;
+  counterText.textContent = `${warned} ${warned === 1 ? 'vehicle' : 'vehicles'} warned in ${seconds} s`;
   hazardSeenAt = null;
 }
 
@@ -81,6 +82,12 @@ socket.on('hazard:new', (hazard) => {
   hazardSeenAt = performance.now();
 });
 socket.on('hazard:cleared', ({ hazardId }) => hazards.delete(hazardId));
+
+socket.on('visibility:changed', ({ category, warnDistanceM }) => {
+  visibilitySelect.value = category;
+  document.getElementById('warn-distance').textContent = `Warns within ${warnDistanceM} m`;
+});
+visibilitySelect.addEventListener('change', () => socket.emit('visibility:set', { category: visibilitySelect.value }));
 
 document.getElementById('controls').addEventListener('submit', (event) => {
   event.preventDefault();
