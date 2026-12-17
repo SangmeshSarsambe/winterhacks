@@ -31,6 +31,19 @@ npm run dev
 
 Check it at http://localhost:3000/api/health, which returns `{"ok":true}`.
 
+### Simulator
+
+With the server running, in a second terminal:
+
+```bash
+cd simulator
+cp .env.example .env
+npm install
+npm start
+```
+
+This drives 20 cars along the demo road. The server logs their positions.
+
 Setup for the other components will be added as they land.
 
 ## Credits and licences
@@ -39,6 +52,7 @@ Setup for the other components will be added as they land.
 |---|---|---|
 | [Express](https://expressjs.com) | HTTP server | MIT |
 | [Socket.IO](https://socket.io) | Live connection | MIT |
+| [Turf.js](https://turfjs.org) | Distances and positions along the road | MIT |
 | [Zod](https://zod.dev) | Input validation | MIT |
 | [dotenv](https://github.com/motdotla/dotenv) | Configuration | BSD-2-Clause |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Road data, © OpenStreetMap contributors | ODbL 1.0 |
