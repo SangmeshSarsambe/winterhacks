@@ -42,13 +42,13 @@ npm install
 npm start
 ```
 
-This drives 20 cars along the demo road.
+This places 20 cars on the demo road. They wait until you press **Start** on the dashboard.
 
 ### Dashboard
 
 The server also serves the dashboard. Open http://localhost:3000 to see the cars moving on a live map.
 
-Click a car on the map, or pick it from the list, then press **Crash it** or **Brake it hard**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** starts again.
+Press **Start** to set the cars driving. Click a car on the map, or pick it from the list, then press **Crash it** or **Brake it hard**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** sends every car back to its starting place, ready for **Start**.
 
 Change **Visibility** to see the fog-aware warning distance: the thicker the fog, the further back cars are warned.
 
@@ -72,9 +72,10 @@ Open http://localhost:8080, allow location access and press **Start trip**. With
 
 To get a warning without driving, with the simulator running:
 
-1. In the app, turn on **Demo drive**.
-2. On the dashboard, press **Reset**, then press **Start trip** in the app straight away.
-3. On the dashboard, crash car 5. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map.
+1. On the dashboard, press **Reset**. In the app, turn on **Demo drive**, which places you between cars 9 and 10.
+2. Press **Start** on the dashboard and **Start trip** in the app.
+3. On the dashboard, crash car 1. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map.
+4. To warn the cars behind you instead, press **Brake hard** in the app.
 
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
 

@@ -33,6 +33,8 @@ function createCar(index) {
     if (command.action === 'reset') {
       resetCar(car);
       sendLocation(car);
+    } else if (command.action === 'start') {
+      car.started = true;
     } else if (command.carNumber === carNumber && !car.stopped) {
       stopSuddenly(car, command.action);
     }
@@ -42,7 +44,8 @@ function createCar(index) {
 
 function resetCar(car) {
   car.distanceM = car.startM;
-  car.speedKmh = car.cruiseKmh;
+  car.speedKmh = 0;
+  car.started = false;
   car.slowForM = 0; // distance left to drive slowly after a warning
   car.stopped = false;
 }
@@ -83,7 +86,7 @@ function stopSuddenly(car, action) {
 }
 
 function tick(car) {
-  if (!car.stopped) {
+  if (car.started && !car.stopped) {
     const targetKmh = car.slowForM > 0 ? config.slowSpeedKmh : car.cruiseKmh;
     const changeKmh = targetKmh - car.speedKmh;
     car.speedKmh += Math.sign(changeKmh) * Math.min(Math.abs(changeKmh), config.maxSpeedChangeKmh);
@@ -101,4 +104,4 @@ cars[0].socket.on('connect', () => console.log(`[sim] connected to ${config.serv
 cars[0].socket.on('connect_error', (error) => console.warn(`[sim] cannot reach ${config.serverUrl}: ${error.message}`));
 
 setInterval(() => cars.forEach(tick), config.updateIntervalMs);
-console.log(`[sim] ${cars.length} cars on ${road.properties.name} (${(roadLengthM / 1000).toFixed(1)} km)`);
+console.log(`[sim] ${cars.length} cars on ${road.properties.name} (${(roadLengthM / 1000).toFixed(1)} km), waiting for Start on the dashboard`);

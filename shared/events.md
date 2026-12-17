@@ -131,7 +131,7 @@ Sent only to the `dashboards` room, on a fixed timer of about once per second. I
 
 Accepted only from sockets that have sent `dashboard:join`, and validated with zod. Anything else is logged and dropped, not relayed.
 
-`carNumber` starts at 1. It is required for `crash` and `hardBrake`, and omitted for `reset`. On `reset` the server also clears all hazards and sent-alert records.
+`carNumber` starts at 1. It is required for `crash` and `hardBrake`, and omitted for `start` and `reset`. On `reset` the server also clears all hazards and sent-alert records.
 
 ```json
 { "action": "crash", "carNumber": 5 }
@@ -139,9 +139,10 @@ Accepted only from sockets that have sent `dashboard:join`, and validated with z
 
 | `action` | Effect |
 |---|---|
+| `start` | All cars start driving. They wait at their starting places until then |
 | `crash` | The car stops and sends `event:crash` |
 | `hardBrake` | The car brakes and sends `event:hardBrake` |
-| `reset` | All cars return to their starting state |
+| `reset` | All cars return to their starting places and wait for `start` |
 
 ## Warning rules
 

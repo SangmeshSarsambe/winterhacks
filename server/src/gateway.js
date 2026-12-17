@@ -28,6 +28,7 @@ const carNumber = z.number().int().min(1);
 const simCommand = z.discriminatedUnion('action', [
   z.object({ action: z.literal('crash'), carNumber }),
   z.object({ action: z.literal('hardBrake'), carNumber }),
+  z.object({ action: z.literal('start') }),
   z.object({ action: z.literal('reset') }),
 ]);
 

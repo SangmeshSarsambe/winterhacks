@@ -4,6 +4,7 @@ const serverUrl = new URLSearchParams(location.search).get('server') ?? location
 // Covers one location update plus one snapshot, each about a second apart.
 const PLAYBACK_DELAY_MS = 2000;
 const MAX_SLIDE_M = 500; // longer moves, such as a reset, jump instead of sliding
+const STOPPED_BELOW_KMH = 5; // a car that drives on after braking is no longer shown as stopped
 const KEEP_LEFT_PX = 10; // keeps the two directions apart when zoomed out
 const HAZARD_LABELS = { crash: 'Accident', stopped: 'Vehicle stopped' };
 
@@ -126,7 +127,7 @@ function showVehicles(vehicles) {
   for (const vehicle of vehicles) {
     if (!cars.has(vehicle.vehicleId)) cars.set(vehicle.vehicleId, createCar(vehicle));
     const car = cars.get(vehicle.vehicleId);
-    const stopped = stoppedIds.has(vehicle.vehicleId);
+    const stopped = stoppedIds.has(vehicle.vehicleId) && vehicle.speedKmh < STOPPED_BELOW_KMH;
     const state = stopped ? 'stopped' : (vehicle.alertLevel ?? 'normal');
     car.dot.className = `car ${state}`;
     car.dot.classList.toggle('app', simCarNumber(vehicle.vehicleId) === null);
@@ -198,7 +199,9 @@ carSelect.addEventListener('change', markSelectedCar);
 document.getElementById('controls').addEventListener('submit', (event) => {
   event.preventDefault();
   const action = event.submitter.value;
-  if (action === 'reset') {
+  if (action === 'start') {
+    socket.emit('sim:command', { action });
+  } else if (action === 'reset') {
     socket.emit('sim:command', { action });
     counterText.textContent = '';
     hasFitted = false; // show the cars at their starting positions again
