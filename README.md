@@ -75,6 +75,8 @@ To get a warning without driving, with the simulator running:
 3. On the dashboard, crash car 1. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map.
 4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown. On a phone with a motion sensor, shaking it hard several times during a demo drive counts as a crash too.
 
+To set up the SOS, press the contacts icon at the top and add your name and up to five email addresses. If a crash countdown runs out without **I'm OK**, the server sends them your location. Locally it only prints the message in the server log.
+
 To plan a route, press **Plan a route** and tap where you are going. The route comes from OSRM through the server, with the number of crashes on it. Start the trip, and a crash anywhere ahead on the route sends a quiet blue heads-up.
 
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.

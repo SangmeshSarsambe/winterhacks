@@ -6,12 +6,14 @@ import 'screens/home_map.dart';
 import 'services/alert_controller.dart';
 import 'services/announcer.dart';
 import 'services/crash_countdown.dart';
+import 'services/emergency_settings.dart';
 import 'services/hazard_api.dart';
 import 'services/route_api.dart';
 import 'services/route_planner.dart';
 import 'services/location_service.dart';
 import 'services/sensor_service.dart';
 import 'services/socket_service.dart';
+import 'services/sos_service.dart';
 import 'services/trip_controller.dart';
 import 'services/vehicle_id.dart';
 import 'theme.dart';
@@ -21,16 +23,21 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final socketService = SocketService()..connect(AppConfig.serverUrl);
   final announcer = Announcer();
+  final vehicleId = await loadVehicleId();
+  final settings = EmergencySettings();
+  await settings.load();
   final trip = TripController(
-    vehicleId: await loadVehicleId(),
+    vehicleId: vehicleId,
     locationService: LocationService(),
     sensorService: SensorService(),
     socketService: socketService,
     crashCountdown: CrashCountdown(announcer: announcer),
+    sos: SosService(api: SosApi(AppConfig.serverUrl), settings: settings, vehicleId: vehicleId),
   );
   runApp(
     DhundhKavachApp(
       trip: trip,
+      settings: settings,
       planner: RoutePlanner(api: RouteApi(AppConfig.serverUrl)),
       alerts: AlertController(
         socketService: socketService,
@@ -45,9 +52,16 @@ Future<void> main() async {
 }
 
 class DhundhKavachApp extends StatelessWidget {
-  const DhundhKavachApp({super.key, required this.trip, required this.planner, required this.alerts});
+  const DhundhKavachApp({
+    super.key,
+    required this.trip,
+    required this.planner,
+    required this.alerts,
+    required this.settings,
+  });
 
   final TripController trip;
+  final EmergencySettings settings;
   final RoutePlanner planner;
   final AlertController alerts;
 
@@ -60,10 +74,10 @@ class DhundhKavachApp extends StatelessWidget {
       builder: (context, child) => Stack(
         children: [
           AlertOverlay(alerts: alerts, child: child!),
-          CrashCountdownScreen(countdown: trip.crashCountdown),
+          CrashCountdownScreen(countdown: trip.crashCountdown, sos: trip.sos),
         ],
       ),
-      home: HomeMapScreen(trip: trip, planner: planner, alerts: alerts),
+      home: HomeMapScreen(trip: trip, planner: planner, alerts: alerts, settings: settings),
     );
   }
 }

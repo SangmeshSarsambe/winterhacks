@@ -1,18 +1,28 @@
 import 'package:flutter/material.dart';
 
 import '../services/crash_countdown.dart';
+import '../services/sos_service.dart';
 import '../theme.dart';
 
 /// Covers the app after a crash until the driver says they are OK.
 class CrashCountdownScreen extends StatelessWidget {
-  const CrashCountdownScreen({super.key, required this.countdown});
+  const CrashCountdownScreen({super.key, required this.countdown, this.sos});
 
   final CrashCountdown countdown;
+  final SosService? sos;
+
+  static const _sosMessages = {
+    SosStatus.idle: '',
+    SosStatus.sending: 'Sending SOS to your emergency contacts…',
+    SosStatus.sent: 'SOS sent to your emergency contacts.',
+    SosStatus.noContacts: 'No emergency contacts set, so no SOS was sent.',
+    SosStatus.failed: 'Could not send the SOS.',
+  };
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: countdown,
+      listenable: Listenable.merge([countdown, ?sos]),
       builder: (context, _) => switch (countdown.secondsLeft) {
         null => const SizedBox.shrink(),
         final seconds => _buildScreen(seconds),
@@ -55,11 +65,15 @@ class CrashCountdownScreen extends StatelessWidget {
                             ),
                           )
                         else
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 32),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 32),
                             child: Text(
-                              'If you need help, call 112.',
-                              style: TextStyle(color: white, fontSize: 28),
+                              [
+                                _sosMessages[sos?.status ?? SosStatus.idle]!,
+                                'If you need help, call 112.',
+                              ].where((line) => line.isNotEmpty).join('\n'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: white, fontSize: 28),
                             ),
                           ),
                         const Text(

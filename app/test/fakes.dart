@@ -8,7 +8,9 @@ import 'package:dhundh_kavach/models/planned_route.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
 import 'package:dhundh_kavach/services/crash_countdown.dart';
+import 'package:dhundh_kavach/services/emergency_settings.dart';
 import 'package:dhundh_kavach/services/sensor_service.dart';
+import 'package:dhundh_kavach/services/sos_service.dart';
 import 'package:dhundh_kavach/services/socket_service.dart';
 import 'package:dhundh_kavach/services/trip_controller.dart';
 import 'package:geolocator/geolocator.dart';
@@ -68,6 +70,27 @@ class FakeRouteApi implements RouteApi {
   }
 }
 
+class MemorySettingsStore implements SettingsStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
+
+class FakeSosApi implements SosApi {
+  final sent = <Map<String, Object?>>[];
+  bool fail = false;
+
+  @override
+  Future<void> send(Map<String, Object?> body) async {
+    if (fail) throw Exception('Server down');
+    sent.add(body);
+  }
+}
+
 class FakeAnnouncer implements Announcer {
   final messages = <String>[];
 
@@ -89,12 +112,14 @@ TripController fakeTrip({
   required List<Stream<Position>> positions,
   required SocketService socketService,
   SensorService? sensorService,
+  SosService? sos,
 }) => TripController(
   vehicleId: 'v_test',
   locationService: FakeLocationService(positions),
   sensorService: sensorService ?? FakeSensorService(),
   socketService: socketService,
   crashCountdown: CrashCountdown(announcer: FakeAnnouncer()),
+  sos: sos,
 );
 
 class FakeSocketService extends SocketService {

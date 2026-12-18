@@ -7,18 +7,29 @@ import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
 import '../services/alert_controller.dart';
+import '../services/emergency_settings.dart';
 import '../services/route_planner.dart';
 import '../services/trip_controller.dart';
 import '../theme.dart';
 import '../widgets/hazard_marker.dart';
 import 'drive_mode.dart';
+import 'settings.dart';
 
 class HomeMapScreen extends StatefulWidget {
-  const HomeMapScreen({super.key, required this.trip, required this.planner, required this.alerts});
+  const HomeMapScreen({
+    super.key,
+    required this.trip,
+    required this.planner,
+    required this.alerts,
+    this.settings,
+  });
 
   final TripController trip;
   final RoutePlanner planner;
   final AlertController alerts;
+
+  /// Emergency contacts, edited from the app bar. Optional in tests.
+  final EmergencySettings? settings;
 
   @override
   State<HomeMapScreen> createState() => _HomeMapScreenState();
@@ -190,6 +201,16 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dhundh Kavach'),
+        actions: [
+          if (widget.settings case final settings?)
+            IconButton(
+              tooltip: 'Emergency contacts',
+              icon: const Icon(Icons.contact_emergency_outlined),
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(settings: settings))),
+            ),
+        ],
         flexibleSpace: const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

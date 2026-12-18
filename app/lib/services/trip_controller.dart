@@ -11,6 +11,7 @@ import 'demo_location_service.dart';
 import 'location_service.dart';
 import 'sensor_service.dart';
 import 'socket_service.dart';
+import 'sos_service.dart';
 
 /// Follows the phone's position and, during a trip, streams it to the server.
 class TripController extends ChangeNotifier {
@@ -20,8 +21,10 @@ class TripController extends ChangeNotifier {
     required this.sensorService,
     required this.socketService,
     required this.crashCountdown,
+    this.sos,
   }) {
     socketService.connected.addListener(_onConnectionChanged);
+    crashCountdown.addListener(_onCountdown);
   }
 
   final String vehicleId;
@@ -29,6 +32,10 @@ class TripController extends ChangeNotifier {
   final SensorService sensorService;
   final SocketService socketService;
   final CrashCountdown crashCountdown;
+
+  /// Sends the SOS when the countdown runs out. Optional in tests.
+  final SosService? sos;
+  bool _sosSent = false;
 
   Position? position;
   String? error;
@@ -191,6 +198,18 @@ class TripController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _onCountdown() {
+    final secondsLeft = crashCountdown.secondsLeft;
+    if (secondsLeft == AppConfig.crashCountdownSeconds) {
+      _sosSent = false;
+      sos?.reset();
+    }
+    final at = position;
+    if (secondsLeft != 0 || _sosSent || at == null) return;
+    _sosSent = true;
+    sos?.send(lat: at.latitude, lng: at.longitude);
+  }
+
   void _onConnectionChanged() {
     if (connected && tripActive) _sendTripStart();
     notifyListeners();
@@ -224,6 +243,7 @@ class TripController extends ChangeNotifier {
     _accelerationSubscription?.cancel();
     _subscription?.cancel();
     socketService.connected.removeListener(_onConnectionChanged);
+    crashCountdown.removeListener(_onCountdown);
     super.dispose();
   }
 }

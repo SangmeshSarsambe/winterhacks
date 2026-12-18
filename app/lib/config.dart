@@ -40,6 +40,8 @@ class AppConfig {
   static const freeFallMinTime = Duration(milliseconds: 100);
   static const freeFallBeforeImpact = Duration(milliseconds: 500);
 
+  static const maxEmergencyContacts = 5;
+
   static const crashCountdownSeconds = 10;
   static const demoCrashG = 6.0;
 
