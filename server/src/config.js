@@ -15,6 +15,13 @@ export const config = {
   visibilityCategories: ['clear', 'moderate', 'dense', 'very_dense'],
   defaultVisibility: process.env.DEFAULT_VISIBILITY ?? 'dense',
 
+  // Routing (shared/events.md, GET /api/routes)
+  routingProvider: process.env.ROUTING_PROVIDER ?? 'osrm',
+  osrmUrl: process.env.OSRM_URL ?? 'https://router.project-osrm.org',
+  routingTimeoutMs: 10000,
+  routeCacheSize: 200,
+  userAgent: 'dhundh-kavach-server',
+
   // Events this close together are one incident.
   mergeDistanceM: 100,
   mergeWindowMs: 2 * 60 * 1000,

@@ -49,7 +49,7 @@ The simulator sends and receives the same events as the app, so the server treat
 
 ### `trip:start`
 
-`routeId` is optional. It is the `tripId` returned by `POST /api/trips`.
+`routeId` is optional. It is the `tripId` returned by `POST /api/trips` for the same `vehicleId`. An unknown `routeId` is logged and ignored.
 
 ```json
 { "vehicleId": "v_123", "routeId": "t_5" }
@@ -85,7 +85,7 @@ Creates a `crash` hazard. `peakG` is the highest accelerometer magnitude, in g.
 
 ### `alert:ahead`
 
-Sent only to the matched vehicle, at most once per hazard per level. The app plays a sound and speaks `message`.
+Sent only to the matched vehicle, at most once per hazard per level. The app plays a sound and speaks `message`. A `headsup` reads, for example, "Accident reported 12.3 km ahead on your route."
 
 ```json
 { "hazardId": "h_77", "type": "crash", "distanceM": 400, "message": "Accident 400 m ahead. Slow down.", "severity": "high", "level": "urgent" }
@@ -214,7 +214,7 @@ Returns `200`:
 
 ### `POST /api/trips`
 
-Returns `201` with the saved [Trip](#trip).
+Returns `201` with the saved [Trip](#trip), or `400` for an invalid body.
 
 ```json
 { "vehicleId": "v_123", "from": [28.6, 77.2], "to": [27.2, 78.0], "routeLine": { "type": "LineString", "coordinates": [[77.2, 28.6], [78.0, 27.2]] } }
@@ -222,7 +222,7 @@ Returns `201` with the saved [Trip](#trip).
 
 ### `GET /api/routes`
 
-Returns `200`:
+Returns `200`, `400` for an invalid point, or `502` when the routing service has no route or is down. Routes are cached.
 
 ```json
 { "routeLine": { "type": "LineString", "coordinates": [[77.2, 28.6], [78.0, 27.2]] }, "distanceM": 185000, "durationS": 9900 }

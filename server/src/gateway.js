@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { handleDangerEvent } from './events.js';
 import { removeAllHazards, removeExpiredHazards } from './hazards.js';
 import { getActiveVehicles, removeVehicle, updateVehicle } from './tracker.js';
+import { endTrip, startTrip } from './trips.js';
 import { getVisibility, setVisibility } from './visibility.js';
 
 const DASHBOARDS = 'dashboards';
@@ -63,9 +64,13 @@ export function registerGateway(io) {
     });
 
     onValid(socket, 'trip:start', tripStart, (trip) => {
-      console.log(`[gateway] trip started by ${trip.vehicleId}`);
+      const route = trip.routeId ?? null;
+      const linked = route !== null && startTrip(trip.vehicleId, route);
+      if (route !== null && !linked) console.warn(`[gateway] ${trip.vehicleId} started unknown trip ${route}`);
+      console.log(`[gateway] trip started by ${trip.vehicleId}${linked ? ` on route ${route}` : ''}`);
     });
     onValid(socket, 'trip:end', tripEnd, (trip) => {
+      endTrip(trip.vehicleId);
       removeVehicle(trip.vehicleId);
       console.log(`[gateway] trip ended by ${trip.vehicleId}`);
     });

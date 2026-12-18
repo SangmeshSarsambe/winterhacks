@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { registerGateway } from './gateway.js';
 import { getActiveHazards, removeHazard } from './hazards.js';
+import { getRoute } from './routes.js';
+import { saveTrip } from './trips.js';
 
 const app = express();
 const httpServer = createServer(app);
@@ -17,6 +19,8 @@ app.use('/api', (req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
   next();
 });
+
+app.use(express.json({ limit: '5mb' })); // long routes have many points
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true });
@@ -51,6 +55,48 @@ app.post('/api/hazards/:id/clear', (req, res) => {
   io.emit('hazard:cleared', { hazardId });
   console.log(`[hazards] ${hazardId} cleared`);
   res.json({ hazardId, status: 'cleared' });
+});
+
+const latLngText = z
+  .string()
+  .transform((text) => text.split(','))
+  .pipe(z.tuple([number.pipe(z.number().min(-90).max(90)), number.pipe(z.number().min(-180).max(180))]));
+const routeQuery = z.object({ from: latLngText, to: latLngText });
+
+app.get('/api/routes', async (req, res) => {
+  const query = routeQuery.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: 'from and to must be lat,lng' });
+    return;
+  }
+  try {
+    res.json(await getRoute(query.data.from, query.data.to));
+  } catch (problem) {
+    console.warn(`[routes] no route: ${problem.message}`);
+    res.status(502).json({ error: 'No route found. Try again later.' });
+  }
+});
+
+const latLng = z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]);
+const tripBody = z.object({
+  vehicleId: z.string().min(1),
+  from: latLng,
+  to: latLng,
+  routeLine: z.object({
+    type: z.literal('LineString'),
+    coordinates: z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(2),
+  }),
+});
+
+app.post('/api/trips', (req, res) => {
+  const body = tripBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') });
+    return;
+  }
+  const trip = saveTrip(body.data);
+  console.log(`[trips] saved ${trip.tripId} for ${trip.vehicleId}`);
+  res.status(201).json(trip);
 });
 
 app.use(express.static(fileURLToPath(new URL('../../dashboard', import.meta.url))));

@@ -130,3 +130,27 @@ test('the API finds a hazard by map area, and clears it for everyone', async () 
   await waitFor('hazard:cleared', () => clearedIds.includes(hazardId), 2000);
   assert.equal((await clear()).status, 404);
 });
+
+test('a crash far ahead on a planned route sends a heads-up, and the API checks its input', async () => {
+  const post = (body) =>
+    fetch(`${SERVER_URL}/api/trips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await post({ vehicleId: 'v_phone' })).status, 400);
+  assert.equal((await fetch(`${SERVER_URL}/api/routes?from=28.3,77.56&to=north`)).status, 400);
+
+  const response = await post({ vehicleId: 'v_phone', from: [28.3, 77.56], to: [28.1, 77.6], routeLine: road.geometry });
+  assert.equal(response.status, 201);
+  const { tripId } = await response.json();
+  phone.emit('trip:start', { vehicleId: 'v_phone', routeId: tripId });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+
+  const here = along(road, 9000, { units: 'meters' });
+  const [lng, lat] = here.geometry.coordinates;
+  const heading = (bearing(here, along(road, 9010, { units: 'meters' })) + 360) % 360;
+  const reporter = io(SERVER_URL, { forceNew: true });
+  reporter.emit('event:crash', { vehicleId: 'v_far', lat, lng, heading, peakG: 6, speedBefore: 80, timestamp: new Date().toISOString() });
+  await waitFor('the heads-up', () => phoneAlerts.length > 0, 2000);
+  reporter.close();
+  assert.equal(phoneAlerts[0].level, 'headsup');
+  assert.match(phoneAlerts[0].message, /^Accident reported 8\.0 km ahead on your route\.$/);
+  phone.emit('trip:end', { vehicleId: 'v_phone' });
+});

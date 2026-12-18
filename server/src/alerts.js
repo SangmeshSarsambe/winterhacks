@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { getActiveHazards, hasReported } from './hazards.js';
-import { findVehiclesBehind } from './matcher.js';
+import { findVehiclesBehind, findVehiclesOnRoute } from './matcher.js';
+import { getRouteLine } from './trips.js';
 import { getVisibility } from './visibility.js';
 
 const LEVELS = ['headsup', 'reminder', 'urgent']; // least to most serious
@@ -8,14 +9,24 @@ const HAZARD_NAMES = { crash: 'Accident', stopped: 'Vehicle stopped' };
 
 const sentLevels = new Map(); // "hazardId vehicleId" -> most serious level sent
 
-// Leaves out vehicles that are part of the incident themselves.
+// Vehicles behind the hazard on the same road, or heading for it on their planned route,
+// each with its shortest distance. Leaves out vehicles that are part of the incident themselves.
 function vehiclesToWarn(hazard, vehicles) {
   const others = vehicles.filter((vehicle) => !hasReported(hazard.hazardId, vehicle.vehicleId));
-  return findVehiclesBehind(hazard, others, config.reminderDistanceM);
+  const nearest = new Map();
+  for (const match of [
+    ...findVehiclesBehind(hazard, others, config.reminderDistanceM),
+    ...findVehiclesOnRoute(hazard, others, getRouteLine),
+  ]) {
+    const known = nearest.get(match.vehicle.vehicleId);
+    if (!known || match.distanceM < known.distanceM) nearest.set(match.vehicle.vehicleId, match);
+  }
+  return [...nearest.values()];
 }
 
 function levelFor(distanceM) {
-  return distanceM <= config.warnDistanceM ? 'urgent' : 'reminder';
+  if (distanceM <= config.warnDistanceM) return 'urgent';
+  return distanceM <= config.reminderDistanceM ? 'reminder' : 'headsup';
 }
 
 function formatDistance(distanceM) {
@@ -25,7 +36,11 @@ function formatDistance(distanceM) {
 
 function buildAlert(hazard, distanceM, level) {
   const advice = getVisibility() === 'very_dense' ? 'Slow to 30 km/h.' : 'Slow down.';
-  const warning = `${HAZARD_NAMES[hazard.type]} ${formatDistance(distanceM)} ahead.`;
+  const name = HAZARD_NAMES[hazard.type];
+  const warning =
+    level === 'headsup'
+      ? `${name} reported ${formatDistance(distanceM)} ahead on your route.`
+      : `${name} ${formatDistance(distanceM)} ahead.`;
   return {
     hazardId: hazard.hazardId,
     type: hazard.type,

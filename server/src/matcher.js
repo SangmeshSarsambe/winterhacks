@@ -1,4 +1,4 @@
-import { bearing } from '@turf/turf';
+import { along, bearing, nearestPointOnLine } from '@turf/turf';
 import { config } from './config.js';
 import { snapToRoad } from './roads.js';
 
@@ -26,6 +26,33 @@ export function findVehiclesBehind(hazard, vehicles, maxDistanceM) {
 
     const distanceM = Math.abs(hazardSnap.alongM - vehicleSnap.alongM);
     if (distanceM <= maxDistanceM) matches.push({ vehicle, distanceM: Math.round(distanceM) });
+  }
+  return matches;
+}
+
+// Where a point is along a route line, or null when it is off the route.
+function snapToLine(line, { lat, lng }) {
+  const { lineDistance, pointDistance } = nearestPointOnLine(line, [lng, lat], { units: 'meters' }).properties;
+  return pointDistance > config.maxSnapDistanceM ? null : lineDistance;
+}
+
+// Vehicles with a planned route that passes the hazard further on, however far, going its way.
+// getRouteLine(routeId) returns the route's GeoJSON LineString.
+export function findVehiclesOnRoute(hazard, vehicles, getRouteLine) {
+  const matches = [];
+  for (const vehicle of vehicles) {
+    const line = vehicle.routeId && getRouteLine(vehicle.routeId);
+    if (!line) continue;
+    const hazardAlongM = snapToLine(line, hazard);
+    const vehicleAlongM = snapToLine(line, vehicle);
+    if (hazardAlongM === null || vehicleAlongM === null || hazardAlongM <= vehicleAlongM) continue;
+
+    const routeHeading = bearing(
+      along(line, hazardAlongM, { units: 'meters' }),
+      along(line, hazardAlongM + 10, { units: 'meters' }),
+    );
+    if (angleBetween(routeHeading, hazard.heading) >= config.maxHeadingDifferenceDeg) continue;
+    matches.push({ vehicle, distanceM: Math.round(hazardAlongM - vehicleAlongM) });
   }
   return matches;
 }
