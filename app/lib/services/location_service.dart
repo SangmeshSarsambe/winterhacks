@@ -12,6 +12,8 @@ class LocationException implements Exception {
 }
 
 class LocationService {
+  static const _turnedOff = LocationException('Location is turned off. Turn it on and try again.');
+
   /// Whether location is allowed and turned on. Never shows a prompt.
   Future<bool> isReady() async {
     final permission = await Geolocator.checkPermission();
@@ -35,11 +37,11 @@ class LocationService {
       );
     }
 
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      throw const LocationException('Location is turned off. Turn it on and try again.');
-    }
+    // On Android the position stream itself shows the system's "Turn on location" popup.
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    if (!android && !await Geolocator.isLocationServiceEnabled()) throw _turnedOff;
 
-    final useForegroundService = tripActive && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final useForegroundService = tripActive && android;
     if (useForegroundService) await Permission.notification.request();
 
     yield* Geolocator.getPositionStream(
@@ -55,6 +57,9 @@ class LocationService {
               ),
             )
           : const LocationSettings(accuracy: LocationAccuracy.bestForNavigation),
+    ).handleError(
+      (Object _) => throw _turnedOff,
+      test: (problem) => problem is LocationServiceDisabledException,
     );
   }
 }
