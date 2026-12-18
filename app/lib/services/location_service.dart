@@ -12,6 +12,9 @@ class LocationException implements Exception {
 }
 
 class LocationService {
+  /// Asked once per app run, so declining is not met with the same question every trip.
+  static bool _askedAboutBattery = false;
+
   static const _turnedOff = LocationException('Location is turned off. Turn it on and try again.');
 
   /// Whether location is allowed and turned on. Never shows a prompt.
@@ -42,7 +45,14 @@ class LocationService {
     if (!android && !await Geolocator.isLocationServiceEnabled()) throw _turnedOff;
 
     final useForegroundService = tripActive && android;
-    if (useForegroundService) await Permission.notification.request();
+    if (useForegroundService) {
+      await Permission.notification.request();
+      // Some phones stop background apps to save battery, which would stop crash warnings mid-trip.
+      if (!_askedAboutBattery && !await Permission.ignoreBatteryOptimizations.isGranted) {
+        _askedAboutBattery = true;
+        await Permission.ignoreBatteryOptimizations.request();
+      }
+    }
 
     yield* Geolocator.getPositionStream(
       locationSettings: useForegroundService
