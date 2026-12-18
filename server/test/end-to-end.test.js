@@ -135,6 +135,9 @@ test('a crash far ahead on a planned route sends a heads-up, and the API checks 
   const post = (body) =>
     fetch(`${SERVER_URL}/api/trips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   assert.equal((await post({ vehicleId: 'v_phone' })).status, 400);
+  const preflight = await fetch(`${SERVER_URL}/api/trips`, { method: 'OPTIONS' });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-headers'), /Content-Type/);
   assert.equal((await fetch(`${SERVER_URL}/api/routes?from=28.3,77.56&to=north`)).status, 400);
 
   const response = await post({ vehicleId: 'v_phone', from: [28.3, 77.56], to: [28.1, 77.6], routeLine: road.geometry });

@@ -17,7 +17,11 @@ const io = new Server(httpServer, { cors: { origin: '*' } });
 // The Flutter web app is served from another origin.
 app.use('/api', (req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
-  next();
+  if (req.method !== 'OPTIONS') return next();
+  // A browser asks first before sending JSON to another origin.
+  res.set('Access-Control-Allow-Methods', 'GET, POST');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.sendStatus(204);
 });
 
 app.use(express.json({ limit: '5mb' })); // long routes have many points
