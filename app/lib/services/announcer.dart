@@ -1,12 +1,33 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:vibration/vibration.dart';
 
 import '../config.dart';
 
 /// Plays a sound, then reads the message aloud, so the driver does not have to look at the phone.
+///
+/// On Android the sound plays as an alarm, so silent mode does not mute it, and the alarm and
+/// voice volume go up to full for the alert, then back to where the driver had them.
 class Announcer {
+  Announcer() {
+    if (!_android) return;
+    _player.setAudioContext(
+      AudioContext(
+        android: const AudioContextAndroid(
+          usageType: AndroidUsageType.alarm,
+          contentType: AndroidContentType.sonification,
+          audioFocus: AndroidAudioFocus.gainTransient,
+        ),
+      ),
+    );
+    _tts.awaitSpeakCompletion(true); // to know when to put the volume back
+  }
+
+  static const _volume = MethodChannel('dhundh_kavach/alert_volume');
+  static final _android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   final _tts = FlutterTts();
   final _player = AudioPlayer();
   int _latest = 0;
@@ -14,13 +35,16 @@ class Announcer {
   Future<void> announce(String message, {required bool urgent}) async {
     await stop();
     final id = ++_latest;
+    if (_android) await _volume.invokeMethod<void>('raise');
     // The vibration package has no web version.
     if (urgent && !kIsWeb) Vibration.vibrate(pattern: AppConfig.alertVibrationPattern);
-    await _player.play(AssetSource(urgent ? 'urgent.wav' : 'reminder.wav'));
+    await _player.play(AssetSource(urgent ? 'urgent.wav' : 'reminder.wav'), volume: 1);
     await Future<void>.delayed(urgent ? AppConfig.urgentSoundLength : AppConfig.reminderSoundLength);
     if (id != _latest) return; // stopped, or replaced by a newer alert
     await _tts.setLanguage(AppConfig.voiceLanguage);
+    await _tts.setVolume(1);
     await _tts.speak(message);
+    if (id == _latest && _android) await _volume.invokeMethod<void>('restore');
   }
 
   Future<void> stop() async {
@@ -28,5 +52,6 @@ class Announcer {
     if (!kIsWeb) Vibration.cancel();
     await _player.stop();
     await _tts.stop();
+    if (_android) await _volume.invokeMethod<void>('restore');
   }
 }
