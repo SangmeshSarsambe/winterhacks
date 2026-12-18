@@ -77,16 +77,21 @@ void main() {
         await tester.pump();
         socket.handlers['hazard:new']!({'hazardId': 'h_1', 'lat': 28.15, 'lng': 77.56});
 
-        await tester.tap(find.text('Plan a route'));
+        await tester.tap(find.text('Directions'));
         await tester.pump();
-        expect(find.text('Tap the map where you are going.'), findsOneWidget);
+        expect(find.text('Tap the map to set your destination'), findsOneWidget);
+        FilledButton startButton() =>
+            tester.widget(find.ancestor(of: find.text('Start'), matching: find.byType(FilledButton)));
+        expect(startButton().onPressed, isNull, reason: 'no destination yet');
         await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
         await tester.pump(const Duration(milliseconds: 500)); // the map waits to rule out a double tap
         await tester.pump();
-        expect(find.text('21.1 km · 18 min. 1 crash reported on it.'), findsOneWidget);
+        expect(find.textContaining('18 min', findRichText: true), findsOneWidget);
+        expect(find.textContaining('(21.1 km)', findRichText: true), findsOneWidget);
+        expect(find.text('1 crash reported on this route'), findsOneWidget);
         expect(find.byType(PolylineLayer), findsOneWidget);
 
-        await tester.tap(find.text('Start trip'));
+        await tester.tap(find.text('Start'));
         await tester.pump();
         await tester.pump();
         final (event, payload) = socket.sent.first;
@@ -97,6 +102,9 @@ void main() {
           expect(trip.notice, startsWith('Could not save your route.'));
         } else {
           expect(trip.routeId, 't_test');
+          await tester.tap(find.text('Map')); // the trip opens in drive mode
+          await tester.pump();
+          expect(find.text('Following your route'), findsOneWidget);
           expect(payload, {'vehicleId': 'v_test', 'routeId': 't_test'});
         }
 

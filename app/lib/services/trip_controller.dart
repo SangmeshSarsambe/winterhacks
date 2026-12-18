@@ -65,6 +65,12 @@ class TripController extends ChangeNotifier {
   /// The direction of travel, kept from when the car last moved.
   double get heading => _heading;
 
+  /// Moving fast enough for the heading to mean something.
+  bool get isMoving => switch (position) {
+    final at? => _speedKmh(at) >= AppConfig.minHeadingSpeedKmh,
+    null => false,
+  };
+
   Future<void> watchPosition() async {
     error = null;
     notifyListeners();

@@ -4,18 +4,31 @@ import 'package:flutter/material.dart';
 class AppColors {
   static const navy = Color(0xFF0B1733);
   static const slate = Color(0xFF46556F);
-  static const blue = Color(0xFF1D4FAE);
+  static const blue = Color(0xFF1A73E8);
   static const ice = Color(0xFFA6D2F9);
   static const iceLight = Color(0xFFD7ECFF);
   static const panel = Color(0xFFF4FAFF);
   static const line = Color(0xFFC9DCF0);
 }
 
+/// The map screen follows the look of everyday maps apps, so it feels familiar.
+class MapColors {
+  static const blue = Color(0xFF1A73E8);
+  static const route = Color(0xFF4285F4);
+  static const routeEdge = Color(0xFF1967D2);
+  static const pin = Color(0xFFEA4335);
+  static const green = Color(0xFF188038);
+  static const danger = Color(0xFFD93025);
+  static const text = Color(0xFF202124);
+  static const textMuted = Color(0xFF5F6368);
+  static const line = Color(0xFFDADCE0);
+}
+
 /// For titles. Everything else uses Inter.
 const headingFont = 'Unbounded';
 
 ThemeData buildTheme() {
-  const buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)));
+  const buttonShape = StadiumBorder();
   const buttonText = TextStyle(fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.w600);
   return ThemeData(
     fontFamily: 'Inter',

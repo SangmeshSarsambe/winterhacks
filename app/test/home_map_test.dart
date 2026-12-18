@@ -5,6 +5,7 @@ import 'package:dhundh_kavach/services/alert_controller.dart';
 import 'package:dhundh_kavach/services/route_planner.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
 
+import 'package:dhundh_kavach/widgets/car_dot.dart';
 import 'package:dhundh_kavach/widgets/hazard_marker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -36,8 +37,10 @@ void main() {
 
   testWidgets('shows the position on the map', (tester) async {
     await pumpScreen(tester, [Stream.value(positionWith())]);
-    final layer = tester.widget<CircleLayer>(find.byType(CircleLayer));
-    expect(layer.circles.single.point, const LatLng(28.2, 77.56));
+    final layer = tester.widget<MarkerLayer>(
+      find.ancestor(of: find.byType(CarDot), matching: find.byType(MarkerLayer)),
+    );
+    expect(layer.markers.single.point, const LatLng(28.2, 77.56));
     expect(find.text('Start trip'), findsOneWidget);
   });
 
