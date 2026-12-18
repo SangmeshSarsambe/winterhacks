@@ -225,7 +225,7 @@ No body. Returns `200`, or `404` if the hazard is unknown. Also sends `hazard:cl
 
 ### `POST /api/sos`
 
-The only request that carries a name or contacts. Sent when the crash countdown ends without being cancelled. Returns `202`.
+The only request that carries a name or contacts. Sent when the crash countdown ends without being cancelled. `emergencyContacts` are 1 to 5 email addresses (no SMS). Returns `202`, `400` for an invalid body, or `502` if the message could not be sent.
 
 ```json
 { "vehicleId": "v_123", "name": "Ravi", "lat": 28.41, "lng": 77.52, "emergencyContacts": ["family@example.com"], "timestamp": "2026-12-18T06:02:21.000Z" }

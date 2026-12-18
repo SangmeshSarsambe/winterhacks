@@ -157,3 +157,15 @@ test('a crash far ahead on a planned route sends a heads-up, and the API checks 
   assert.match(phoneAlerts[0].message, /^Accident reported 8\.0 km ahead on your route\.$/);
   phone.emit('trip:end', { vehicleId: 'v_phone' });
 });
+
+test('SOS accepts a valid request only', async () => {
+  const sos = (body) =>
+    fetch(`${SERVER_URL}/api/sos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const valid = { vehicleId: 'v_phone', name: 'Ravi', lat: 28.2, lng: 77.56, emergencyContacts: ['family@example.com'], timestamp: new Date().toISOString() };
+  const response = await sos(valid);
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), { ok: true });
+  for (const change of [{ emergencyContacts: [] }, { emergencyContacts: ['+911234567890'] }, { name: ' ' }, { lat: 'here' }]) {
+    assert.equal((await sos({ ...valid, ...change })).status, 400, JSON.stringify(change));
+  }
+});

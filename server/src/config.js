@@ -19,6 +19,10 @@ export const config = {
   routeCacheSize: 200,
   userAgent: 'dhundh-kavach-server',
 
+  // Notifications, such as SOS messages: console locally, SNS email on AWS later.
+  notifyProvider: process.env.NOTIFY_PROVIDER ?? 'console',
+  maxEmergencyContacts: 5,
+
   // Events this close together are one incident.
   mergeDistanceM: 100,
   mergeWindowMs: 2 * 60 * 1000,

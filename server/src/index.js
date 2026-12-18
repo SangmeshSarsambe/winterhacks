@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { registerGateway } from './gateway.js';
 import { getActiveHazards, removeHazard } from './hazards.js';
 import { getRoute } from './routes.js';
+import { sendSos } from './sos.js';
 import { saveTrip } from './trips.js';
 
 const app = express();
@@ -101,6 +102,31 @@ app.post('/api/trips', (req, res) => {
   const trip = saveTrip(body.data);
   console.log(`[trips] saved ${trip.tripId} for ${trip.vehicleId}`);
   res.status(201).json(trip);
+});
+
+const sosBody = z.object({
+  vehicleId: z.string().min(1),
+  name: z.string().trim().min(1).max(100),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  emergencyContacts: z.array(z.email()).min(1).max(config.maxEmergencyContacts),
+  timestamp: z.iso.datetime(),
+});
+
+app.post('/api/sos', async (req, res) => {
+  const body = sosBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') });
+    return;
+  }
+  console.log(`[sos] from ${body.data.vehicleId} at ${body.data.lat},${body.data.lng}`);
+  try {
+    await sendSos(body.data);
+    res.status(202).json({ ok: true });
+  } catch (problem) {
+    console.error(`[sos] could not send: ${problem.message}`);
+    res.status(502).json({ error: 'Could not send the SOS. Call 112.' });
+  }
 });
 
 app.use(express.static(fileURLToPath(new URL('../../dashboard', import.meta.url))));
