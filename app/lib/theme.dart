@@ -19,6 +19,7 @@ class MapColors {
   static const pin = Color(0xFFEA4335);
   static const green = Color(0xFF188038);
   static const danger = Color(0xFFD93025);
+  static const warning = Color(0xFFB06000);
   static const text = Color(0xFF202124);
   static const textMuted = Color(0xFF5F6368);
   static const line = Color(0xFFDADCE0);

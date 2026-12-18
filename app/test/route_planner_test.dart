@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dhundh_kavach/models/hazard.dart';
 import 'package:dhundh_kavach/models/planned_route.dart';
+import 'package:dhundh_kavach/models/route_weather.dart';
 import 'package:dhundh_kavach/screens/home_map.dart';
 import 'package:dhundh_kavach/services/alert_controller.dart';
 import 'package:dhundh_kavach/services/route_planner.dart';
@@ -18,6 +19,15 @@ void main() {
     points: [LatLng(28.2, 77.56), LatLng(28.1, 77.56), LatLng(28.1, 77.66)],
     distanceM: 21100,
     durationS: 1080,
+    weather: RouteWeather([
+      WeatherPoint(
+        alongM: 8000,
+        position: LatLng(28.13, 77.56),
+        temperatureC: 9,
+        visibilityM: 120,
+        condition: WeatherCondition.fog,
+      ),
+    ]),
   );
 
   test('finds the hazards on a route', () {
@@ -89,6 +99,8 @@ void main() {
         expect(find.textContaining('18 min', findRichText: true), findsOneWidget);
         expect(find.textContaining('(21.1 km)', findRichText: true), findsOneWidget);
         expect(find.text('1 crash reported on this route'), findsOneWidget);
+        expect(find.text('Fog 8.0 km into the route, visibility 120 m'), findsOneWidget);
+        expect(find.text('Weather by Open-Meteo.com'), findsOneWidget);
         expect(find.byType(PolylineLayer), findsOneWidget);
 
         await tester.tap(find.text('Start'));

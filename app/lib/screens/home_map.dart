@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../models/route_weather.dart';
 import '../services/alert_controller.dart';
 import '../services/emergency_settings.dart';
 import '../services/route_planner.dart';
@@ -667,6 +668,55 @@ class _RouteSummary extends StatelessWidget {
             fontSize: 16,
             fontWeight: FontWeight.w500,
             color: crashes == 0 ? MapColors.textMuted : MapColors.danger,
+          ),
+        ),
+        if (route.weather?.summarize() case final weather?) ...[
+          const SizedBox(height: 8),
+          _WeatherLine(weather: weather),
+        ],
+      ],
+    );
+  }
+}
+
+class _WeatherLine extends StatelessWidget {
+  const _WeatherLine({required this.weather});
+
+  final WeatherSummary weather;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = weather.warning ? MapColors.warning : MapColors.textMuted;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          switch (weather.condition) {
+            WeatherCondition.clear => Icons.wb_sunny_outlined,
+            WeatherCondition.cloudy => Icons.cloud_outlined,
+            WeatherCondition.fog => Icons.foggy,
+            WeatherCondition.rain => Icons.umbrella_outlined,
+            WeatherCondition.snow => Icons.ac_unit,
+            WeatherCondition.storm => Icons.thunderstorm_outlined,
+          },
+          size: 20,
+          color: colour,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                weather.text,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: colour),
+              ),
+              // Open-Meteo data is CC BY 4.0, which asks for credit where it is shown.
+              const Text(
+                'Weather by Open-Meteo.com',
+                style: TextStyle(fontSize: 12, color: MapColors.textMuted),
+              ),
+            ],
           ),
         ),
       ],
