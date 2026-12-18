@@ -7,15 +7,17 @@ import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
 import '../services/alert_controller.dart';
+import '../services/route_planner.dart';
 import '../services/trip_controller.dart';
 import '../theme.dart';
 import '../widgets/hazard_marker.dart';
 import 'drive_mode.dart';
 
 class HomeMapScreen extends StatefulWidget {
-  const HomeMapScreen({super.key, required this.trip, required this.alerts});
+  const HomeMapScreen({super.key, required this.trip, required this.planner, required this.alerts});
 
   final TripController trip;
+  final RoutePlanner planner;
   final AlertController alerts;
 
   @override
@@ -44,12 +46,14 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   void initState() {
     super.initState();
     widget.trip.addListener(_onTripChanged);
+    widget.planner.addListener(_onPlannerChanged);
     _onTripChanged();
   }
 
   @override
   void dispose() {
     widget.trip.removeListener(_onTripChanged);
+    widget.planner.removeListener(_onPlannerChanged);
     _ticker.dispose();
     _carPosition.dispose();
     _mapController.dispose();
@@ -65,6 +69,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       _ticker.start();
     } else if (!trip.tripActive && _ticker.isActive) {
       _driveMode = false;
+      widget.planner.cancel();
       _ticker.stop();
       _carPosition.value = _slideTo;
     }
@@ -87,6 +92,34 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     if (next != null && !isNear && _mapReady) {
       _following = true;
       _mapController.move(next, AppConfig.mapZoom);
+    }
+  }
+
+  /// Shows the whole route once it is found.
+  void _onPlannerChanged() {
+    final route = widget.planner.route;
+    if (route != null && _mapReady && !widget.trip.tripActive) {
+      _following = false;
+      _mapController.fitCamera(
+        CameraFit.coordinates(coordinates: route.points, padding: const EdgeInsets.all(48)),
+      );
+    }
+    setState(() {});
+  }
+
+  void _onMapTap(LatLng point) {
+    final car = _carPosition.value;
+    if (!widget.planner.planning || widget.trip.tripActive || car == null) return;
+    widget.planner.routeTo(car, point);
+  }
+
+  Future<void> _startTrip() async {
+    final trip = widget.trip;
+    final planned = widget.planner.route != null;
+    final routeId = await widget.planner.saveTrip(trip.vehicleId);
+    await trip.startTrip(routeId: routeId);
+    if (planned && routeId == null) {
+      trip.showNotice('Could not save your route. You will still be warned about crashes nearby.');
     }
   }
 
@@ -182,7 +215,10 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
           : null,
       bottomNavigationBar: _TripPanel(
         trip: trip,
+        planner: widget.planner,
+        alerts: widget.alerts,
         canStart: showMap,
+        onStartTrip: _startTrip,
         onShowDriveMode: () => setState(() => _driveMode = true),
       ),
     );
@@ -195,12 +231,37 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
         initialCenter: position,
         initialZoom: AppConfig.mapZoom,
         onMapReady: _onMapReady,
+        onTap: (_, point) => _onMapTap(point),
         onPositionChanged: (_, hasGesture) {
           if (hasGesture) _following = false;
         },
       ),
       children: [
         TileLayer(urlTemplate: AppConfig.tileUrl, userAgentPackageName: AppConfig.userAgent),
+        if (widget.planner.route case final route?)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: route.points,
+                strokeWidth: 7,
+                color: AppColors.blue.withValues(alpha: 0.75),
+                borderStrokeWidth: 2,
+                borderColor: Colors.white,
+              ),
+            ],
+          ),
+        if (widget.planner.destination case final destination?)
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: destination,
+                width: 44,
+                height: 44,
+                alignment: Alignment.topCenter,
+                child: const Icon(Icons.place, size: 44, color: AppColors.navy),
+              ),
+            ],
+          ),
         ListenableBuilder(
           listenable: widget.alerts,
           builder: (context, _) => MarkerLayer(
@@ -264,10 +325,20 @@ class _LocationError extends StatelessWidget {
 }
 
 class _TripPanel extends StatelessWidget {
-  const _TripPanel({required this.trip, required this.canStart, required this.onShowDriveMode});
+  const _TripPanel({
+    required this.trip,
+    required this.planner,
+    required this.alerts,
+    required this.canStart,
+    required this.onStartTrip,
+    required this.onShowDriveMode,
+  });
 
   final TripController trip;
+  final RoutePlanner planner;
+  final AlertController alerts;
   final bool canStart;
+  final VoidCallback onStartTrip;
   final VoidCallback onShowDriveMode;
 
   @override
@@ -299,6 +370,10 @@ class _TripPanel extends StatelessWidget {
                 ),
               ],
             ),
+            if (planner.planning && !trip.tripActive) ...[
+              const SizedBox(height: 8),
+              _RouteSummary(planner: planner, alerts: alerts),
+            ],
             const SizedBox(height: 4),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -338,8 +413,16 @@ class _TripPanel extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
+            if (!trip.tripActive) ...[
+              OutlinedButton(
+                onPressed: canStart ? (planner.planning ? planner.cancel : planner.begin) : null,
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                child: Text(planner.planning ? 'Cancel route' : 'Plan a route'),
+              ),
+              const SizedBox(height: 12),
+            ],
             FilledButton(
-              onPressed: trip.tripActive ? trip.endTrip : (canStart ? trip.startTrip : null),
+              onPressed: trip.tripActive ? trip.endTrip : (canStart && !planner.loading ? onStartTrip : null),
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
               child: Text(trip.tripActive ? 'End trip' : 'Start trip'),
             ),
@@ -347,5 +430,42 @@ class _TripPanel extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _RouteSummary extends StatelessWidget {
+  const _RouteSummary({required this.planner, required this.alerts});
+
+  final RoutePlanner planner;
+  final AlertController alerts;
+
+  @override
+  Widget build(BuildContext context) {
+    final route = planner.route;
+    final text = switch ((planner.loading, planner.error, route)) {
+      (true, _, _) => 'Finding a route…',
+      (_, final error?, _) => error,
+      (_, _, final route?) => _describe(
+        route.distanceM,
+        route.durationS,
+        hazardsOnRoute(route.points, alerts.hazards.values).length,
+      ),
+      _ => 'Tap the map where you are going.',
+    };
+    return Text(
+      text,
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.blue),
+    );
+  }
+
+  static String _describe(int distanceM, int durationS, int crashes) {
+    final minutes = (durationS / 60).round();
+    final time = minutes >= 60 ? '${minutes ~/ 60} h ${minutes % 60} min' : '$minutes min';
+    final warnings = switch (crashes) {
+      0 => 'No crashes reported on it.',
+      1 => '1 crash reported on it.',
+      _ => '$crashes crashes reported on it.',
+    };
+    return '${(distanceM / 1000).toStringAsFixed(1)} km · $time. $warnings';
   }
 }

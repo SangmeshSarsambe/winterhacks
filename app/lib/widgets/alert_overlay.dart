@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../models/hazard_alert.dart';
 import '../services/alert_controller.dart';
+import '../theme.dart';
 
 /// Shows alerts as a large banner at the top of every screen, leaving the map visible.
 class AlertOverlay extends StatelessWidget {
@@ -47,9 +48,11 @@ class _AlertBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (background, foreground) = alert.isUrgent
-        ? (const Color(0xFFC40000), Colors.white)
-        : (const Color(0xFFF2B705), Colors.black);
+    final (background, foreground) = switch (alert.level) {
+      'urgent' => (const Color(0xFFC40000), Colors.white),
+      'reminder' => (const Color(0xFFF2B705), Colors.black),
+      _ => (AppColors.blue, Colors.white),
+    };
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(12),

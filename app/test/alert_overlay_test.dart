@@ -52,6 +52,19 @@ void main() {
     expect(find.text(urgent), findsNothing);
   });
 
+  testWidgets('a heads-up shows quietly, and never replaces a louder alert', (tester) async {
+    await pumpOverlay(tester);
+    await receive(tester, 'headsup', 'Accident reported 12 km ahead on your route.');
+    expect(find.text('Accident reported 12 km ahead on your route.'), findsOneWidget);
+    expect(announcer.messages, isEmpty);
+
+    await receive(tester, 'reminder', reminder);
+    await receive(tester, 'headsup', 'Again');
+    expect(find.text(reminder), findsOneWidget);
+    expect(announcer.messages, [reminder]);
+    await tester.pump(AppConfig.alertDuration);
+  });
+
   testWidgets('a reminder also speaks, but never replaces an urgent alert', (tester) async {
     await pumpOverlay(tester);
     await receive(tester, 'reminder', reminder);

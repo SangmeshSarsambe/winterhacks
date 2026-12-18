@@ -1,0 +1,111 @@
+import 'dart:async';
+
+import 'package:dhundh_kavach/models/hazard.dart';
+import 'package:dhundh_kavach/models/planned_route.dart';
+import 'package:dhundh_kavach/screens/home_map.dart';
+import 'package:dhundh_kavach/services/alert_controller.dart';
+import 'package:dhundh_kavach/services/route_planner.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'fakes.dart';
+
+void main() {
+  const route = PlannedRoute(
+    points: [LatLng(28.2, 77.56), LatLng(28.1, 77.56), LatLng(28.1, 77.66)],
+    distanceM: 21100,
+    durationS: 1080,
+  );
+
+  test('finds the hazards on a route', () {
+    final onIt = Hazard(hazardId: 'on', position: const LatLng(28.15, 77.5603)); // about 30 m away
+    final offIt = Hazard(hazardId: 'off', position: const LatLng(28.15, 77.562)); // about 200 m away
+    final atCorner = Hazard(hazardId: 'corner', position: const LatLng(28.1, 77.61));
+    final found = hazardsOnRoute(route.points, [onIt, offIt, atCorner]).map((hazard) => hazard.hazardId);
+    expect(found, ['on', 'corner']);
+  });
+
+  test('keeps only the latest route, and explains a failure', () async {
+    final api = FakeRouteApi();
+    final planner = RoutePlanner(api: api)..begin();
+    await planner.routeTo(const LatLng(28.2, 77.56), const LatLng(28.1, 77.66));
+    expect(planner.route, isNull);
+    expect(planner.error, isNotNull);
+
+    api.route = route;
+    await planner.routeTo(const LatLng(28.2, 77.56), const LatLng(28.1, 77.66));
+    expect(planner.route, route);
+    expect(planner.error, isNull);
+    expect(await planner.saveTrip('v_test'), 't_test');
+    expect(api.saved.single['to'], const LatLng(28.1, 77.66));
+
+    planner.cancel();
+    expect((planner.planning, planner.route, planner.destination), (false, null, null));
+    expect(await planner.saveTrip('v_test'), isNull);
+  });
+
+  for (final failSave in [false, true]) {
+    testWidgets(
+      failSave
+          ? 'starts the trip anyway if the route cannot be saved, and says so'
+          : 'plans a route on the map and starts the trip on it',
+      (tester) async {
+        final socket = FakeSocketService()..connected.value = true;
+        final api = FakeRouteApi()
+          ..route = route
+          ..failSave = failSave;
+        final planner = RoutePlanner(api: api);
+        final alerts = AlertController(socketService: socket, announcer: FakeAnnouncer());
+        final positions = StreamController<Position>.broadcast();
+        final trip = fakeTrip(
+          positions: List.filled(3, positions.stream, growable: true),
+          socketService: socket,
+        );
+        trip.watchPosition();
+        await tester.binding.setSurfaceSize(const Size(420, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HomeMapScreen(trip: trip, planner: planner, alerts: alerts),
+          ),
+        );
+        positions.add(positionWith());
+        await tester.pump();
+        await tester.pump();
+        socket.handlers['hazard:new']!({'hazardId': 'h_1', 'lat': 28.15, 'lng': 77.56});
+
+        await tester.tap(find.text('Plan a route'));
+        await tester.pump();
+        expect(find.text('Tap the map where you are going.'), findsOneWidget);
+        await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
+        await tester.pump(const Duration(milliseconds: 500)); // the map waits to rule out a double tap
+        await tester.pump();
+        expect(find.text('21.1 km · 18 min. 1 crash reported on it.'), findsOneWidget);
+        expect(find.byType(PolylineLayer), findsOneWidget);
+
+        await tester.tap(find.text('Start trip'));
+        await tester.pump();
+        await tester.pump();
+        final (event, payload) = socket.sent.first;
+        expect(event, 'trip:start');
+        if (failSave) {
+          expect(trip.routeId, isNull);
+          expect(payload, {'vehicleId': 'v_test'});
+          expect(trip.notice, startsWith('Could not save your route.'));
+        } else {
+          expect(trip.routeId, 't_test');
+          expect(payload, {'vehicleId': 'v_test', 'routeId': 't_test'});
+        }
+
+        await tester.tap(find.text('End trip'));
+        await tester.pump();
+        expect(planner.planning, isFalse);
+        expect(trip.routeId, isNull);
+        await tester.pump(const Duration(seconds: 10));
+      },
+    );
+  }
+}

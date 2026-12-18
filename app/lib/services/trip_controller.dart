@@ -33,6 +33,9 @@ class TripController extends ChangeNotifier {
   Position? position;
   String? error;
   bool tripActive = false;
+
+  /// The saved trip with a planned route, if any (`POST /api/trips`).
+  String? routeId;
   bool demoDrive = false;
 
   /// A short message about something the app just did.
@@ -92,8 +95,9 @@ class TripController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> startTrip() async {
+  Future<void> startTrip({String? routeId}) async {
     tripActive = true;
+    this.routeId = routeId;
     _hardBrakes = HardBrakeDetector();
     _crashes = CrashDetector();
     _accelerationSubscription = sensorService.accelerationG().listen(
@@ -108,6 +112,7 @@ class TripController extends ChangeNotifier {
 
   Future<void> endTrip() async {
     tripActive = false;
+    routeId = null;
     _sendTimer?.cancel();
     unawaited(_accelerationSubscription?.cancel());
     socketService.send('trip:end', {'vehicleId': vehicleId});
@@ -168,10 +173,11 @@ class TripController extends ChangeNotifier {
       'speedBefore': brake.speedBeforeKmh,
       'speedAfter': brake.speedAfterKmh,
     });
-    _showNotice('Hard brake detected. Warning cars behind you.');
+    showNotice('Hard brake detected. Warning cars behind you.');
   }
 
-  void _showNotice(String message) {
+  /// Shows [message] in the trip panel for a few seconds.
+  void showNotice(String message) {
     notice = message;
     _noticeTimer?.cancel();
     _noticeTimer = Timer(AppConfig.noticeDuration, () {
@@ -190,7 +196,8 @@ class TripController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _sendTripStart() => socketService.send('trip:start', {'vehicleId': vehicleId});
+  void _sendTripStart() =>
+      socketService.send('trip:start', {'vehicleId': vehicleId, if (routeId != null) 'routeId': routeId});
 
   void _sendLocation() {
     final current = position;

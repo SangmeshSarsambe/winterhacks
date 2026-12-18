@@ -39,14 +39,18 @@ class AlertController extends ChangeNotifier {
   Timer? _hideTimer;
 
   void show(HazardAlert alert) {
-    // A reminder must not replace an urgent alert.
-    if (current != null && current!.isUrgent && !alert.isUrgent) return;
-    current = alert;
     warnings[alert.hazardId] = alert;
+    // A less serious alert must not replace a more serious one.
+    if (current != null && current!.rank > alert.rank) {
+      notifyListeners(); // drive mode still shows it
+      return;
+    }
+    current = alert;
     _hideTimer?.cancel();
     _hideTimer = Timer(AppConfig.alertDuration, hide);
     notifyListeners();
-    announcer.announce(alert.message, urgent: alert.isUrgent);
+    // A heads-up is quiet: it shows, but makes no sound.
+    if (!alert.isHeadsUp) announcer.announce(alert.message, urgent: alert.isUrgent);
   }
 
   void hide() {

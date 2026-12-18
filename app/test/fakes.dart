@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:dhundh_kavach/models/hazard.dart';
 import 'package:dhundh_kavach/services/announcer.dart';
 import 'package:dhundh_kavach/services/hazard_api.dart';
+import 'package:dhundh_kavach/services/route_api.dart';
+import 'package:dhundh_kavach/models/planned_route.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
 import 'package:dhundh_kavach/services/crash_countdown.dart';
 import 'package:dhundh_kavach/services/sensor_service.dart';
@@ -41,6 +44,27 @@ class FakeHazardApi implements HazardApi {
   Future<List<Hazard>> fetchAll() async {
     calls++;
     return hazards;
+  }
+}
+
+class FakeRouteApi implements RouteApi {
+  PlannedRoute? route;
+  final saved = <Map<String, Object?>>[];
+  bool failSave = false;
+
+  @override
+  Future<PlannedRoute> getRoute(LatLng from, LatLng to) async => route ?? (throw Exception('No route'));
+
+  @override
+  Future<String> saveTrip({
+    required String vehicleId,
+    required LatLng from,
+    required LatLng to,
+    required PlannedRoute route,
+  }) async {
+    if (failSave) throw Exception('Server down');
+    saved.add({'vehicleId': vehicleId, 'from': from, 'to': to, 'route': route});
+    return 't_test';
   }
 }
 

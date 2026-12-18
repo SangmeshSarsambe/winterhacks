@@ -7,6 +7,8 @@ import 'services/alert_controller.dart';
 import 'services/announcer.dart';
 import 'services/crash_countdown.dart';
 import 'services/hazard_api.dart';
+import 'services/route_api.dart';
+import 'services/route_planner.dart';
 import 'services/location_service.dart';
 import 'services/sensor_service.dart';
 import 'services/socket_service.dart';
@@ -29,6 +31,7 @@ Future<void> main() async {
   runApp(
     DhundhKavachApp(
       trip: trip,
+      planner: RoutePlanner(api: RouteApi(AppConfig.serverUrl)),
       alerts: AlertController(
         socketService: socketService,
         announcer: announcer,
@@ -42,9 +45,10 @@ Future<void> main() async {
 }
 
 class DhundhKavachApp extends StatelessWidget {
-  const DhundhKavachApp({super.key, required this.trip, required this.alerts});
+  const DhundhKavachApp({super.key, required this.trip, required this.planner, required this.alerts});
 
   final TripController trip;
+  final RoutePlanner planner;
   final AlertController alerts;
 
   @override
@@ -59,7 +63,7 @@ class DhundhKavachApp extends StatelessWidget {
           CrashCountdownScreen(countdown: trip.crashCountdown),
         ],
       ),
-      home: HomeMapScreen(trip: trip, alerts: alerts),
+      home: HomeMapScreen(trip: trip, planner: planner, alerts: alerts),
     );
   }
 }

@@ -91,7 +91,9 @@ DangerAhead? nearestDangerAhead(TripController trip, AlertController alerts) {
     if (hazard == null) continue;
     final distanceM = distance.as(LengthUnit.Meter, car, hazard.position);
     final offset = (distance.bearing(car, hazard.position) - trip.heading + 540) % 360 - 180;
-    if (offset.abs() > AppConfig.aheadAngleDeg || distanceM > AppConfig.dangerShownWithinM) continue;
+    if (offset.abs() > AppConfig.aheadAngleDeg) continue;
+    // Heads-ups are about hazards far ahead on the route, so any distance counts.
+    if (distanceM > AppConfig.dangerShownWithinM && !alert.isHeadsUp) continue;
     if (nearest == null || distanceM < nearest.distanceM) nearest = (alert: alert, distanceM: distanceM);
   }
   return nearest;
@@ -106,6 +108,12 @@ class _StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground, title, detail) = switch (danger) {
+      final danger? when danger.alert.isHeadsUp => (
+        AppColors.blue,
+        Colors.white,
+        danger.alert.type == 'crash' ? 'Accident on your route' : 'Vehicle stopped on your route',
+        'About ${_formatDistance(danger.distanceM)} ahead',
+      ),
       final danger? => (
         danger.alert.isUrgent ? const Color(0xFFC40000) : const Color(0xFFF2B705),
         danger.alert.isUrgent ? Colors.white : Colors.black,

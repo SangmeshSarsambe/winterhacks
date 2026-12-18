@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dhundh_kavach/screens/home_map.dart';
 import 'package:dhundh_kavach/services/alert_controller.dart';
+import 'package:dhundh_kavach/services/route_planner.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
 
 import 'package:dhundh_kavach/widgets/hazard_marker.dart';
@@ -24,6 +25,7 @@ void main() {
       MaterialApp(
         home: HomeMapScreen(
           trip: trip,
+          planner: RoutePlanner(api: FakeRouteApi()),
           alerts: AlertController(socketService: socket, announcer: FakeAnnouncer()),
         ),
       ),

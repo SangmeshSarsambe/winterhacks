@@ -23,4 +23,10 @@ class HazardAlert {
   final String level;
 
   bool get isUrgent => level == 'urgent';
+
+  /// A quiet early warning about a hazard far ahead on the planned route.
+  bool get isHeadsUp => level == 'headsup';
+
+  /// Higher is more serious.
+  int get rank => const ['headsup', 'reminder', 'urgent'].indexOf(level);
 }

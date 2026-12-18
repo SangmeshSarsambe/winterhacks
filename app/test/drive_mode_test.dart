@@ -4,6 +4,7 @@ import 'package:dhundh_kavach/models/hazard.dart';
 import 'package:dhundh_kavach/screens/drive_mode.dart';
 import 'package:dhundh_kavach/screens/home_map.dart';
 import 'package:dhundh_kavach/services/alert_controller.dart';
+import 'package:dhundh_kavach/services/route_planner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +45,11 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        home: HomeMapScreen(trip: trip, alerts: alerts),
+        home: HomeMapScreen(
+          trip: trip,
+          planner: RoutePlanner(api: FakeRouteApi()),
+          alerts: alerts,
+        ),
       ),
     );
     positions.add(at(28.2));
@@ -102,6 +107,7 @@ void main() {
     warn('h_far', 28.18, level: 'reminder');
     warn('h_near', 28.195, type: 'stopped');
     warn('h_behind', 28.21);
+    warn('h_route', 28.1, level: 'headsup');
     await tester.pump();
     expect(find.text('Vehicle stopped ahead'), findsOneWidget);
     expect(find.text('550 m · Slow down'), findsOneWidget);
@@ -112,6 +118,11 @@ void main() {
     expect(find.text('1.1 km · Slow down'), findsOneWidget);
 
     socket.handlers['hazard:cleared']!({'hazardId': 'h_far'});
+    await tester.pump();
+    expect(find.text('Accident on your route'), findsOneWidget);
+    expect(find.text('About 10.0 km ahead'), findsOneWidget);
+
+    socket.handlers['hazard:cleared']!({'hazardId': 'h_route'});
     await tester.pump();
     expect(find.text('All clear'), findsOneWidget);
     await tester.tap(find.text('End trip'));
