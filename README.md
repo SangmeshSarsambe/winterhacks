@@ -77,7 +77,7 @@ To get a warning without driving, with the simulator running:
 
 To set up the SOS, press the contacts icon at the top and add your name and up to five email addresses. If a crash countdown runs out without **I'm OK**, the server sends them your location. Locally it only prints the message in the server log.
 
-To plan a route, press **Plan a route** and tap where you are going. The route comes from OSRM through the server, with the number of crashes on it. Start the trip, and a crash anywhere ahead on the route sends a quiet blue heads-up.
+To plan a route, press **Directions** and tap where you are going. The route comes from OSRM through the server, with the number of crashes on it and the current weather along it from Open-Meteo, such as fog and how far you can see. The weather is only shown to you: warnings work the same in any weather. Start the trip, and a crash anywhere ahead on the route sends a quiet blue heads-up.
 
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
 
@@ -106,3 +106,4 @@ If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<ad
 | [sensors_plus](https://pub.dev/packages/sensors_plus) | App accelerometer | BSD-3-Clause |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |
+| [Open-Meteo](https://open-meteo.com) | Weather along a planned route. Weather data by Open-Meteo.com | Data CC BY 4.0, free for non-commercial use |

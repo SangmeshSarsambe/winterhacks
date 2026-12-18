@@ -19,6 +19,13 @@ export const config = {
   routeCacheSize: 200,
   userAgent: 'dhundh-kavach-server',
 
+  // Weather along a planned route, for showing only (shared/events.md, GET /api/routes)
+  weatherProvider: process.env.WEATHER_PROVIDER ?? 'openmeteo',
+  openMeteoUrl: process.env.OPEN_METEO_URL ?? 'https://api.open-meteo.com',
+  weatherSamples: 5,
+  weatherCacheMs: 15 * 60 * 1000,
+  weatherTimeoutMs: 5000,
+
   // Notifications, such as SOS messages: console locally, SNS email on AWS later.
   notifyProvider: process.env.NOTIFY_PROVIDER ?? 'console',
   maxEmergencyContacts: 5,

@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { registerGateway } from './gateway.js';
 import { getActiveHazards, removeHazard } from './hazards.js';
 import { getRoute } from './routes.js';
+import { getRouteWeather } from './weather.js';
 import { sendSos } from './sos.js';
 import { saveTrip } from './trips.js';
 
@@ -75,7 +76,13 @@ app.get('/api/routes', async (req, res) => {
     return;
   }
   try {
-    res.json(await getRoute(query.data.from, query.data.to));
+    const route = await getRoute(query.data.from, query.data.to);
+    // A route is still useful without the weather.
+    const weather = await getRouteWeather(route.routeLine).catch((problem) => {
+      console.warn(`[weather] none for the route: ${problem.message}`);
+      return null;
+    });
+    res.json({ ...route, weather });
   } catch (problem) {
     console.warn(`[routes] no route: ${problem.message}`);
     res.status(502).json({ error: 'No route found. Try again later.' });

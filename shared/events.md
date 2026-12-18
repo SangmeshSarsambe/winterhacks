@@ -196,8 +196,23 @@ Returns `201` with the saved [Trip](#trip), or `400` for an invalid body.
 Returns `200`, `400` for an invalid point, or `502` when the routing service has no route or is down. Routes are cached.
 
 ```json
-{ "routeLine": { "type": "LineString", "coordinates": [[77.2, 28.6], [78.0, 27.2]] }, "distanceM": 185000, "durationS": 9900 }
+{
+  "routeLine": { "type": "LineString", "coordinates": [[77.2, 28.6], [78.0, 27.2]] },
+  "distanceM": 185000,
+  "durationS": 9900,
+  "weather": {
+    "source": "openmeteo",
+    "updatedAt": "ISO",
+    "points": [
+      { "alongM": 0, "lat": 28.6, "lng": 77.2, "temperatureC": 9, "visibilityM": 180, "condition": "fog" }
+    ]
+  }
+}
 ```
+
+`weather` is the current weather at 5 points spread evenly from the start (`alongM` 0) to the end of the route. `condition` is `clear`, `cloudy`, `fog`, `rain`, `snow` or `storm`. It is cached for 15 minutes, and is `null` when the weather service is down: the route is still returned.
+
+Weather is for showing to the driver only. It never changes who is warned or when.
 
 ### `GET /api/hazards`
 
