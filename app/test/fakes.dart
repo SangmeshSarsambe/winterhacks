@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:dhundh_kavach/models/hazard.dart';
 import 'package:dhundh_kavach/services/announcer.dart';
+import 'package:dhundh_kavach/services/hazard_api.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
 import 'package:dhundh_kavach/services/crash_countdown.dart';
 import 'package:dhundh_kavach/services/sensor_service.dart';
@@ -28,6 +30,17 @@ class FakeLocationService extends LocationService {
       onCancel: () async => unawaited(subscription?.cancel()),
     );
     return controller.stream;
+  }
+}
+
+class FakeHazardApi implements HazardApi {
+  List<Hazard> hazards = [];
+  int calls = 0;
+
+  @override
+  Future<List<Hazard>> fetchAll() async {
+    calls++;
+    return hazards;
   }
 }
 

@@ -10,6 +10,7 @@ import '../services/alert_controller.dart';
 import '../services/trip_controller.dart';
 import '../theme.dart';
 import '../widgets/hazard_marker.dart';
+import 'drive_mode.dart';
 
 class HomeMapScreen extends StatefulWidget {
   const HomeMapScreen({super.key, required this.trip, required this.alerts});
@@ -24,6 +25,9 @@ class HomeMapScreen extends StatefulWidget {
 class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProviderStateMixin {
   final _mapController = MapController();
   bool _mapReady = false;
+
+  /// Drive mode opens when a trip starts. The driver can switch to the map and back.
+  bool _driveMode = false;
 
   /// Off once the driver drags the map, until they press the centre button.
   bool _following = true;
@@ -55,10 +59,12 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   void _onTripChanged() {
     final trip = widget.trip;
     if (trip.tripActive && !_ticker.isActive) {
+      _driveMode = true;
       _following = true;
       _now = _slideStart = Duration.zero;
       _ticker.start();
     } else if (!trip.tripActive && _ticker.isActive) {
+      _driveMode = false;
       _ticker.stop();
       _carPosition.value = _slideTo;
     }
@@ -140,7 +146,14 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       null => null,
     };
     final showMap = position != null && trip.error == null;
-    if (!showMap) _mapReady = false;
+    if (!showMap || _driveMode) _mapReady = false;
+    if (_driveMode && trip.tripActive) {
+      return DriveModeScreen(
+        trip: trip,
+        alerts: widget.alerts,
+        onShowMap: () => setState(() => _driveMode = false),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dhundh Kavach'),
@@ -167,7 +180,11 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
               child: const Icon(Icons.my_location),
             )
           : null,
-      bottomNavigationBar: _TripPanel(trip: trip, canStart: showMap),
+      bottomNavigationBar: _TripPanel(
+        trip: trip,
+        canStart: showMap,
+        onShowDriveMode: () => setState(() => _driveMode = true),
+      ),
     );
   }
 
@@ -247,10 +264,11 @@ class _LocationError extends StatelessWidget {
 }
 
 class _TripPanel extends StatelessWidget {
-  const _TripPanel({required this.trip, required this.canStart});
+  const _TripPanel({required this.trip, required this.canStart, required this.onShowDriveMode});
 
   final TripController trip;
   final bool canStart;
+  final VoidCallback onShowDriveMode;
 
   @override
   Widget build(BuildContext context) {
@@ -309,6 +327,14 @@ class _TripPanel extends StatelessWidget {
                       ),
                     ),
                 ],
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (trip.tripActive) ...[
+              OutlinedButton(
+                onPressed: onShowDriveMode,
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                child: const Text('Drive mode'),
               ),
               const SizedBox(height: 12),
             ],

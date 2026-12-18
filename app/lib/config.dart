@@ -47,6 +47,10 @@ class AppConfig {
   static const demoShakeJolts = 3;
   static const demoShakeWindow = Duration(seconds: 2);
 
+  // Drive mode shows a warned hazard while it is this close and roughly ahead.
+  static const dangerShownWithinM = 2500.0;
+  static const aheadAngleDeg = 90.0;
+
   static const noticeDuration = Duration(seconds: 8);
 
   static const alertDuration = Duration(seconds: 10);

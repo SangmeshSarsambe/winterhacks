@@ -6,6 +6,7 @@ import 'screens/home_map.dart';
 import 'services/alert_controller.dart';
 import 'services/announcer.dart';
 import 'services/crash_countdown.dart';
+import 'services/hazard_api.dart';
 import 'services/location_service.dart';
 import 'services/sensor_service.dart';
 import 'services/socket_service.dart';
@@ -28,7 +29,11 @@ Future<void> main() async {
   runApp(
     DhundhKavachApp(
       trip: trip,
-      alerts: AlertController(socketService: socketService, announcer: announcer),
+      alerts: AlertController(
+        socketService: socketService,
+        announcer: announcer,
+        hazardApi: HazardApi(AppConfig.serverUrl),
+      ),
     ),
   );
   // Android can only show the permission prompt once the app is on screen.

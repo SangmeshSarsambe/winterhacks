@@ -12,6 +12,12 @@ const httpServer = createServer(app);
 // The Flutter web app and the dashboard are served from other origins.
 const io = new Server(httpServer, { cors: { origin: '*' } });
 
+// The Flutter web app is served from another origin.
+app.use('/api', (req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  next();
+});
+
 app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });

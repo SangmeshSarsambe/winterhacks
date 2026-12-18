@@ -52,6 +52,9 @@ class TripController extends ChangeNotifier {
 
   bool get demoBraking => _demo.braking;
 
+  /// The direction of travel, kept from when the car last moved.
+  double get heading => _heading;
+
   Future<void> watchPosition() async {
     error = null;
     notifyListeners();
