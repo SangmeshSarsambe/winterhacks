@@ -23,7 +23,6 @@ This file is the source of truth for every message between the app, simulator, d
 | `severity` | `high`, `medium`, `low` |
 | Hazard `status` | `active`, `cleared` |
 | Alert `level` | `headsup`, `reminder`, `urgent` |
-| Visibility `category` | `clear`, `moderate`, `dense`, `very_dense` |
 
 ## Socket.IO events
 
@@ -39,8 +38,6 @@ This file is the source of truth for every message between the app, simulator, d
 | `alert:ahead` | Server → App | Warn one vehicle about a hazard ahead |
 | `hazard:new` | Server → All | New or renewed hazard |
 | `hazard:cleared` | Server → All | Hazard cleared or expired |
-| `visibility:set` | Sim/Dashboard → Server | Set visibility (demo control) |
-| `visibility:changed` | Server → All | Current visibility |
 | `dashboard:join` | Dashboard → Server | Subscribe to live vehicles |
 | `vehicles:snapshot` | Server → Dashboard | All active vehicles, about once per second, dashboards only |
 | `sim:command` | Dashboard → Server → Simulator | Trigger a simulated event |
@@ -101,20 +98,6 @@ The payload is a [Hazard](#hazard). A repeated `hazardId` means the hazard was m
 { "hazardId": "h_77" }
 ```
 
-### `visibility:set`
-
-```json
-{ "category": "very_dense" }
-```
-
-### `visibility:changed`
-
-Sent to every client on connection and after each change.
-
-```json
-{ "category": "very_dense" }
-```
-
 ### `dashboard:join`
 
 No payload. The server adds the socket to the `dashboards` Socket.IO room. Send it again after every reconnect.
@@ -157,18 +140,7 @@ All must be true:
 
 ### Warning distance
 
-Vehicles within 1,500 m get an `urgent` alert, whatever the visibility. A wrong or missing fog estimate must never delay a warning.
-
-### Visibility
-
-Shown to drivers and used for advice only.
-
-| Category | Visibility | Advice in `urgent` messages |
-|---|---|---|
-| `clear` | Over 500 m | "Slow down" |
-| `moderate` | 200–500 m | "Slow down" |
-| `dense` | 50 m to below 200 m | "Slow down" |
-| `very_dense` | Below 50 m | "Slow to 30 km/h" |
+Vehicles within 1,500 m get an `urgent` alert. The system always assumes dense fog, so it never depends on a weather estimate.
 
 ### Alert levels
 
@@ -199,7 +171,6 @@ Errors use a matching HTTP status and this body:
 | POST | `/api/trips` | Save a planned route |
 | GET | `/api/routes?from=lat,lng&to=lat,lng` | Route between two points |
 | GET | `/api/hazards?bbox=minLng,minLat,maxLng,maxLat` | Active hazards in view |
-| GET | `/api/visibility?route=<tripId>` | Visibility along a saved route |
 | POST | `/api/reports` | Manual hazard report |
 | POST | `/api/hazards/:id/clear` | Clear a hazard |
 | POST | `/api/sos` | Send SOS |
@@ -234,20 +205,6 @@ Returns `200`, where `hazards` is a list of [Hazard](#hazard). Without `bbox`, r
 
 ```json
 { "hazards": [] }
-```
-
-### `GET /api/visibility`
-
-Returns `200`, or `404` if the trip is unknown. `bestTimeToLeave` covers the next 12 hours and is `null` if no time is better than now.
-
-```json
-{
-  "tripId": "t_5",
-  "segments": [
-    { "line": { "type": "LineString", "coordinates": [[77.2, 28.6], [77.5, 28.4]] }, "visibilityM": 80, "category": "dense" }
-  ],
-  "bestTimeToLeave": "2026-12-18T04:30:00.000Z"
-}
 ```
 
 ### `POST /api/reports`

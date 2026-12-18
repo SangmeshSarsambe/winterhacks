@@ -15,13 +15,6 @@ class DriveModeScreen extends StatelessWidget {
   final AlertController alerts;
   final VoidCallback onShowMap;
 
-  static const _visibilityNames = {
-    'clear': 'Clear',
-    'moderate': 'Light fog',
-    'dense': 'Dense fog',
-    'very_dense': 'Very dense fog',
-  };
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -58,15 +51,6 @@ class DriveModeScreen extends StatelessWidget {
                         ),
                       ),
                       const Text('km/h', style: TextStyle(color: AppColors.ice, fontSize: 28)),
-                      const SizedBox(height: 24),
-                      Text(
-                        _visibilityNames[alerts.visibility] ?? 'Visibility unknown',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
                     ],
                   ),
                 ),

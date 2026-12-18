@@ -50,7 +50,7 @@ const carNumbers = (filter) =>
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
 before(async () => {
-  run('server', { PORT: String(PORT), DEFAULT_VISIBILITY: 'dense' });
+  run('server', { PORT: String(PORT) });
   run('simulator', { SERVER_URL, CAR_COUNT: '20', OPPOSITE_CAR_COUNT: '4', CAR_SPACING_M: '150' });
 
   dashboard = io(SERVER_URL);

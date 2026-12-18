@@ -13,7 +13,6 @@ import 'socket_service.dart';
 class AlertController extends ChangeNotifier {
   AlertController({required this.socketService, required this.announcer, this.hazardApi}) {
     socketService.on('alert:ahead', (data) => show(HazardAlert.fromJson(data)));
-    socketService.on('visibility:changed', (data) => _onVisibility(data['category'] as String));
     socketService.connected.addListener(_onConnectionChanged);
     _onConnectionChanged();
     socketService.on('hazard:new', (data) => _onHazard(Hazard.fromJson(data)));
@@ -28,9 +27,6 @@ class AlertController extends ChangeNotifier {
 
   /// The latest warning about each hazard, by hazard ID.
   final warnings = <String, HazardAlert>{};
-
-  /// The visibility category set on the server, if known.
-  String? visibility;
 
   /// Every known hazard, by ID.
   final hazards = <String, Hazard>{};
@@ -78,11 +74,6 @@ class AlertController extends ChangeNotifier {
     } catch (problem) {
       debugPrint('Could not load hazards: $problem');
     }
-  }
-
-  void _onVisibility(String category) {
-    visibility = category;
-    notifyListeners();
   }
 
   void _onCleared(String hazardId) {

@@ -4,7 +4,6 @@ import { beforeEach, test } from 'node:test';
 import { along, bearing } from '@turf/turf';
 import { dispatchAlerts, forgetSentAlerts, withAlertLevels } from '../src/alerts.js';
 import { addHazard, removeAllHazards } from '../src/hazards.js';
-import { setVisibility } from '../src/visibility.js';
 
 const road = JSON.parse(readFileSync(new URL('../../shared/roads/demo-road.geojson', import.meta.url), 'utf8'));
 const HAZARD_AT_M = 10000;
@@ -23,7 +22,6 @@ function dispatch(...vehicles) {
 }
 
 beforeEach(() => {
-  setVisibility('dense');
   removeAllHazards();
   forgetSentAlerts();
   addHazard({ type: 'crash', severity: 'high', ...vehicle('crashed', 0) });
@@ -52,14 +50,3 @@ test('alertLevel is the current level and clears after passing', () => {
   assert.deepEqual(withAlertLevels(vehicles).map((v) => v.alertLevel), ['urgent', 'reminder', null]);
 });
 
-test('visibility changes the advice, never who is warned', () => {
-  const messages = ['clear', 'moderate', 'dense', 'very_dense'].map((category) => {
-    forgetSentAlerts();
-    setVisibility(category);
-    const sent = dispatch(vehicle('near', 1400), vehicle('far', 1700));
-    assert.deepEqual(sent.map((alert) => alert.level), ['urgent', 'reminder']);
-    return sent[0].message;
-  });
-  assert.equal(messages[0], 'Accident 1.4 km ahead. Slow down.');
-  assert.equal(messages[3], 'Accident 1.4 km ahead. Slow to 30 km/h.');
-});

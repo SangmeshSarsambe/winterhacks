@@ -11,7 +11,6 @@ const HAZARD_LABELS = { crash: 'Accident', stopped: 'Vehicle stopped' };
 const statusText = document.getElementById('status');
 const warnedCount = document.getElementById('warned-count');
 const warnedTime = document.getElementById('warned-time');
-const visibilitySelect = document.getElementById('visibility');
 const carSelect = document.getElementById('car');
 const map = L.map('map', { zoomControl: false }).setView([28.2, 77.56], 12);
 L.control.zoom({ position: 'topright' }).addTo(map);
@@ -203,8 +202,6 @@ socket.on('hazard:new', (hazard) => {
 });
 socket.on('hazard:cleared', ({ hazardId }) => removeHazard(hazardId));
 
-socket.on('visibility:changed', ({ category }) => { visibilitySelect.value = category; });
-visibilitySelect.addEventListener('change', () => socket.emit('visibility:set', { category: visibilitySelect.value }));
 carSelect.addEventListener('change', markSelectedCar);
 
 document.getElementById('controls').addEventListener('submit', (event) => {

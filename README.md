@@ -2,7 +2,7 @@
 
 A phone-based crash warning network for fog and smog.
 
-When a vehicle brakes hard, stops suddenly or crashes, app users behind it on the same road and in the same direction get an instant voice alert and a large red banner. Everyone within 1.5 km is warned whatever the weather, because in fog they cannot see the danger themselves.
+When a vehicle brakes hard, stops suddenly or crashes, app users behind it on the same road and in the same direction get an instant voice alert and a large red banner. Everyone within 1.5 km is warned. The app always works as if in dense fog, where drivers cannot see the danger themselves, so it never depends on a weather estimate.
 
 > Status: early development. The features above are being built.
 
@@ -50,8 +50,6 @@ The server also serves the dashboard. Open http://localhost:3000 to see the cars
 
 Press **Start** to set the cars driving. Click a car on the map, or pick it from the list, then press **Crash it** or **Brake it hard**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** sends every car back to its starting place, ready for **Start**.
 
-**Visibility** changes the advice drivers hear, such as "Slow to 30 km/h" in very dense fog. It never changes who is warned.
-
 ### Tests
 
 ```bash
@@ -73,7 +71,7 @@ Open http://localhost:8080, allow location access and press **Start trip**. With
 To get a warning without driving, with the simulator running:
 
 1. On the dashboard, press **Reset**. In the app, turn on **Demo drive**, which places you between cars 9 and 10.
-2. Press **Start** on the dashboard and **Start trip** in the app. Drive mode opens, with your speed, the visibility and the nearest danger ahead. Press **Map** to see the map, where the brake and crash buttons are.
+2. Press **Start** on the dashboard and **Start trip** in the app. Drive mode opens, with your speed and the nearest danger ahead. Press **Map** to see the map, where the brake and crash buttons are.
 3. On the dashboard, crash car 1. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map.
 4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown. On a phone with a motion sensor, shaking it hard several times during a demo drive counts as a crash too.
 

@@ -2,7 +2,6 @@ import { config } from './config.js';
 import { getActiveHazards, hasReported } from './hazards.js';
 import { findVehiclesBehind, findVehiclesOnRoute } from './matcher.js';
 import { getRouteLine } from './trips.js';
-import { getVisibility } from './visibility.js';
 
 const LEVELS = ['headsup', 'reminder', 'urgent']; // least to most serious
 const HAZARD_NAMES = { crash: 'Accident', stopped: 'Vehicle stopped' };
@@ -35,7 +34,6 @@ function formatDistance(distanceM) {
 }
 
 function buildAlert(hazard, distanceM, level) {
-  const advice = getVisibility() === 'very_dense' ? 'Slow to 30 km/h.' : 'Slow down.';
   const name = HAZARD_NAMES[hazard.type];
   const warning =
     level === 'headsup'
@@ -45,7 +43,7 @@ function buildAlert(hazard, distanceM, level) {
     hazardId: hazard.hazardId,
     type: hazard.type,
     distanceM,
-    message: level === 'urgent' ? `${warning} ${advice}` : warning,
+    message: level === 'urgent' ? `${warning} Slow down.` : warning,
     severity: hazard.severity,
     level,
   };

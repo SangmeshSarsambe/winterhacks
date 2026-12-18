@@ -76,13 +76,11 @@ void main() {
     expect(api.calls, 2);
   });
 
-  testWidgets('opens on a trip, with speed, visibility and all clear', (tester) async {
+  testWidgets('opens on a trip, with speed and all clear', (tester) async {
     await pumpApp(tester);
-    socket.handlers['visibility:changed']!({'category': 'very_dense'});
     await startTrip(tester);
     expect(find.byType(DriveModeScreen), findsOneWidget);
     expect(find.text('80'), findsOneWidget);
-    expect(find.text('Very dense fog'), findsOneWidget);
     expect(find.text('All clear'), findsOneWidget);
 
     await tester.tap(find.text('Map'));
