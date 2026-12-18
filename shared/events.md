@@ -169,6 +169,7 @@ Errors use a matching HTTP status and this body:
 |---|---|---|
 | GET | `/api/health` | Server check |
 | POST | `/api/trips` | Save a planned route |
+| GET | `/api/places?q=text&near=lat,lng` | Search places to go to |
 | GET | `/api/routes?from=lat,lng&to=lat,lng` | Route between two points |
 | GET | `/api/hazards?bbox=minLng,minLat,maxLng,maxLat` | Active hazards in view |
 | POST | `/api/reports` | Manual hazard report |
@@ -213,6 +214,14 @@ Returns `200`, `400` for an invalid point, or `502` when the routing service has
 `weather` is the current weather at 5 points spread evenly from the start (`alongM` 0) to the end of the route. `condition` is `clear`, `cloudy`, `fog`, `rain`, `snow` or `storm`. It is cached for 15 minutes, and is `null` when the weather service is down: the route is still returned.
 
 Weather is for showing to the driver only. It never changes who is warned or when.
+
+### `GET /api/places?q=text&near=lat,lng`
+
+Searches places by name or address, for choosing where to go. `q` is 2 to 100 characters; `near` is optional and puts places near the driver first. Returns `200` with up to 6 places, `400` for an invalid query, or `502` when the search service is down. Results are cached.
+
+```json
+{ "places": [{ "name": "Noida Sector 18", "address": "Thapar Marg, Noida, Uttar Pradesh", "lat": 28.57, "lng": 77.33 }] }
+```
 
 ### `GET /api/hazards`
 

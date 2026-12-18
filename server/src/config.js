@@ -19,6 +19,13 @@ export const config = {
   routeCacheSize: 200,
   userAgent: 'dhundh-kavach-server',
 
+  // Place search for choosing where to go (shared/events.md, GET /api/places)
+  placesProvider: process.env.PLACES_PROVIDER ?? 'photon',
+  photonUrl: process.env.PHOTON_URL ?? 'https://photon.komoot.io',
+  placeResultLimit: 6,
+  placeCacheSize: 500,
+  placesTimeoutMs: 5000,
+
   // Weather along a planned route, for showing only (shared/events.md, GET /api/routes)
   weatherProvider: process.env.WEATHER_PROVIDER ?? 'openmeteo',
   openMeteoUrl: process.env.OPEN_METEO_URL ?? 'https://api.open-meteo.com',

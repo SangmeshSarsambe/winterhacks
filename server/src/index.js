@@ -8,6 +8,7 @@ import { registerGateway } from './gateway.js';
 import { getActiveHazards, removeHazard } from './hazards.js';
 import { getRoute } from './routes.js';
 import { getRouteWeather } from './weather.js';
+import { searchPlaces } from './places.js';
 import { sendSos } from './sos.js';
 import { saveTrip } from './trips.js';
 
@@ -86,6 +87,22 @@ app.get('/api/routes', async (req, res) => {
   } catch (problem) {
     console.warn(`[routes] no route: ${problem.message}`);
     res.status(502).json({ error: 'No route found. Try again later.' });
+  }
+});
+
+const placeQuery = z.object({ q: z.string().trim().min(2).max(100), near: latLngText.optional() });
+
+app.get('/api/places', async (req, res) => {
+  const query = placeQuery.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: 'q must be 2 to 100 characters, and near must be lat,lng' });
+    return;
+  }
+  try {
+    res.json({ places: await searchPlaces(query.data.q, query.data.near) });
+  } catch (problem) {
+    console.warn(`[places] search failed: ${problem.message}`);
+    res.status(502).json({ error: 'Place search is not available. Try again later.' });
   }
 });
 

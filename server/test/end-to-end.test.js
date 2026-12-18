@@ -139,6 +139,8 @@ test('a crash far ahead on a planned route sends a heads-up, and the API checks 
   assert.equal(preflight.status, 204);
   assert.match(preflight.headers.get('access-control-allow-headers'), /Content-Type/);
   assert.equal((await fetch(`${SERVER_URL}/api/routes?from=28.3,77.56&to=north`)).status, 400);
+  assert.equal((await fetch(`${SERVER_URL}/api/places?q=a`)).status, 400, 'too short to search');
+  assert.equal((await fetch(`${SERVER_URL}/api/places?q=jewar&near=north`)).status, 400);
 
   const response = await post({ vehicleId: 'v_phone', from: [28.3, 77.56], to: [28.1, 77.6], routeLine: road.geometry });
   assert.equal(response.status, 201);
