@@ -4,6 +4,7 @@ import 'package:dhundh_kavach/models/hazard.dart';
 import 'package:dhundh_kavach/services/announcer.dart';
 import 'package:dhundh_kavach/services/hazard_api.dart';
 import 'package:dhundh_kavach/services/route_api.dart';
+import 'package:dhundh_kavach/models/place.dart';
 import 'package:dhundh_kavach/models/planned_route.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:dhundh_kavach/services/location_service.dart';
@@ -51,11 +52,27 @@ class FakeHazardApi implements HazardApi {
 
 class FakeRouteApi implements RouteApi {
   PlannedRoute? route;
+  List<Place> places = const [];
+  final routed = <(LatLng, LatLng)>[];
+  final searches = <String>[];
+
+  @override
+  Future<List<Place>> searchPlaces(String query, {LatLng? near}) async {
+    searches.add(query);
+    return [
+      for (final place in places)
+        if (place.name.toLowerCase().contains(query.toLowerCase())) place,
+    ];
+  }
+
   final saved = <Map<String, Object?>>[];
   bool failSave = false;
 
   @override
-  Future<PlannedRoute> getRoute(LatLng from, LatLng to) async => route ?? (throw Exception('No route'));
+  Future<PlannedRoute> getRoute(LatLng from, LatLng to) async {
+    routed.add((from, to));
+    return route ?? (throw Exception('No route'));
+  }
 
   @override
   Future<String> saveTrip({

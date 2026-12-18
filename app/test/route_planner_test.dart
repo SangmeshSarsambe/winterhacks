@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dhundh_kavach/models/hazard.dart';
+import 'package:dhundh_kavach/models/place.dart';
 import 'package:dhundh_kavach/models/planned_route.dart';
 import 'package:dhundh_kavach/models/route_weather.dart';
 import 'package:dhundh_kavach/screens/home_map.dart';
@@ -88,7 +89,9 @@ void main() {
         socket.handlers['hazard:new']!({'hazardId': 'h_1', 'lat': 28.15, 'lng': 77.56});
 
         await tester.tap(find.text('Directions'));
-        await tester.pump();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Choose on map'));
+        await tester.pumpAndSettle();
         expect(find.text('Tap the map to set your destination'), findsOneWidget);
         FilledButton startButton() =>
             tester.widget(find.ancestor(of: find.text('Start'), matching: find.byType(FilledButton)));
@@ -96,6 +99,7 @@ void main() {
         await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
         await tester.pump(const Duration(milliseconds: 500)); // the map waits to rule out a double tap
         await tester.pump();
+        expect(find.text('Dropped pin'), findsOneWidget);
         expect(find.textContaining('18 min', findRichText: true), findsOneWidget);
         expect(find.textContaining('(21.1 km)', findRichText: true), findsOneWidget);
         expect(find.text('1 crash reported on this route'), findsOneWidget);
@@ -128,4 +132,52 @@ void main() {
       },
     );
   }
+
+  testWidgets('searches by name for where to start and where to go', (tester) async {
+    final socket = FakeSocketService()..connected.value = true;
+    final api = FakeRouteApi()
+      ..route = route
+      ..places = const [
+        Place(name: 'Jewar Toll Plaza', address: 'Jewar, Uttar Pradesh', position: LatLng(28.15, 77.56)),
+        Place(name: 'Noida Sector 18', address: 'Noida, Uttar Pradesh', position: LatLng(28.57, 77.33)),
+      ];
+    final planner = RoutePlanner(api: api);
+    final alerts = AlertController(socketService: socket, announcer: FakeAnnouncer());
+    final positions = StreamController<Position>.broadcast();
+    final trip = fakeTrip(positions: [positions.stream], socketService: socket);
+    trip.watchPosition();
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeMapScreen(trip: trip, planner: planner, alerts: alerts),
+      ),
+    );
+    positions.add(positionWith());
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.text('Where to?'));
+    await tester.pumpAndSettle();
+    Future<void> type(String field, String text) async {
+      await tester.enterText(find.widgetWithText(TextField, field), text);
+      await tester.pump(const Duration(milliseconds: 400)); // searches after a pause in typing
+      await tester.pump();
+    }
+
+    await type('Your location', 'jew');
+    await tester.tap(find.text('Jewar Toll Plaza'));
+    await tester.pump();
+    await type('Search for a place or address', 'no');
+    expect(api.searches, ['jew'], reason: 'too short to search');
+    await type('Search for a place or address', 'noida');
+    expect(find.text('Noida, Uttar Pradesh'), findsOneWidget);
+    await tester.tap(find.text('Noida Sector 18'));
+    await tester.pumpAndSettle();
+
+    expect(api.routed.single, (const LatLng(28.15, 77.56), const LatLng(28.57, 77.33)));
+    expect(find.text('Noida Sector 18'), findsOneWidget, reason: 'shown in the search bar');
+    expect(find.text('From Jewar Toll Plaza'), findsOneWidget);
+    expect(find.byType(CircleLayer), findsOneWidget, reason: 'marks the start');
+  });
 }

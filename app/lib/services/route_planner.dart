@@ -5,10 +5,11 @@ import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
 import '../models/hazard.dart';
+import '../models/place.dart';
 import '../models/planned_route.dart';
 import 'route_api.dart';
 
-/// Picks a destination on the map and finds the route there.
+/// Finds the route to a place searched for or picked on the map.
 class RoutePlanner extends ChangeNotifier {
   RoutePlanner({required this.api});
 
@@ -18,13 +19,20 @@ class RoutePlanner extends ChangeNotifier {
   bool planning = false;
   LatLng? from;
   LatLng? destination;
+
+  /// Where the route starts, when it is not the car's position.
+  Place? start;
+
+  /// The name of the destination, or null when it was picked on the map.
+  String? destinationName;
   PlannedRoute? route;
   bool loading = false;
   String? error;
   int _request = 0;
 
-  void begin() {
+  void begin({Place? start}) {
     planning = true;
+    this.start = start;
     notifyListeners();
   }
 
@@ -32,13 +40,16 @@ class RoutePlanner extends ChangeNotifier {
     _request++;
     planning = loading = false;
     from = destination = route = error = null;
+    start = null;
+    destinationName = null;
     notifyListeners();
   }
 
-  Future<void> routeTo(LatLng start, LatLng end) async {
+  Future<void> routeTo(LatLng start, LatLng end, {String? destinationName}) async {
     final request = ++_request;
     from = start;
     destination = end;
+    this.destinationName = destinationName;
     route = error = null;
     loading = true;
     notifyListeners();

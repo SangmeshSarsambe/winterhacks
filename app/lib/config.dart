@@ -61,6 +61,10 @@ class AppConfig {
   static const alertDuration = Duration(seconds: 10);
   static const alertVibrationPattern = [0, 600, 200, 600, 200, 600]; // wait, buzz, ... in ms
   static const voiceLanguage = 'en-IN';
+
+  // Place search
+  static const placeSearchMinLength = 3;
+  static const placeSearchDelay = Duration(milliseconds: 350); // wait for a pause in typing
   static const bannerSlideDuration = Duration(milliseconds: 350);
 
   // The voice starts when the sound ends.

@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/car_dot.dart';
 import '../widgets/hazard_marker.dart';
 import 'drive_mode.dart';
+import 'place_search.dart';
 import 'settings.dart';
 
 class HomeMapScreen extends StatefulWidget {
@@ -123,7 +124,40 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   void _onMapTap(LatLng point) {
     final car = _carPosition.value;
     if (!widget.planner.planning || widget.trip.tripActive || car == null) return;
-    widget.planner.routeTo(car, point);
+    widget.planner.routeTo(widget.planner.start?.position ?? car, point).then((_) => _showRoute());
+  }
+
+  /// Searches for where to go, then plans the route there.
+  Future<void> _openSearch() async {
+    final planner = widget.planner;
+    final result = await Navigator.of(context).push<PlaceSearchResult>(
+      MaterialPageRoute(
+        builder: (_) => PlaceSearchScreen(api: planner.api, near: _carPosition.value, from: planner.start),
+      ),
+    );
+    if (result == null || !mounted) return;
+    planner
+      ..cancel()
+      ..begin(start: result.from);
+    final start = result.from?.position ?? _carPosition.value;
+    if (result.to case final to? when start != null) {
+      await planner.routeTo(start, to.position, destinationName: to.name);
+      _showRoute();
+    }
+  }
+
+  /// A searched place may be far off screen, so fit the whole route in view.
+  void _showRoute() {
+    final route = widget.planner.route;
+    if (route == null || !_mapReady || !mounted) return;
+    _following = false;
+    _mapController.fitCamera(
+      CameraFit.coordinates(
+        coordinates: route.points,
+        padding: const EdgeInsets.fromLTRB(48, 200, 48, 48), // clear of the search bar, with room for the pin
+        maxZoom: AppConfig.mapZoom,
+      ),
+    );
   }
 
   Future<void> _startTrip() async {
@@ -221,8 +255,13 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
                   _SearchBar(
                     planning: planner.planning && !trip.tripActive,
                     onRoute: trip.tripActive && trip.routeId != null,
+                    destination: switch ((planner.destinationName, planner.destination)) {
+                      (final name?, _) => name,
+                      (null, _?) => 'Dropped pin',
+                      _ => null,
+                    },
                     enabled: showMap && !trip.tripActive,
-                    onTap: planner.begin,
+                    onTap: _openSearch,
                     onClose: planner.cancel,
                     onSettings: switch (widget.settings) {
                       final settings? => () => Navigator.of(
@@ -255,6 +294,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
         canStart: showMap,
         onStartTrip: _startTrip,
         onShowDriveMode: () => setState(() => _driveMode = true),
+        onSearch: _openSearch,
       ),
     );
   }
@@ -284,6 +324,18 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
                 color: MapColors.route,
                 borderStrokeWidth: 2,
                 borderColor: MapColors.routeEdge,
+              ),
+            ],
+          ),
+        if ((widget.planner.start, widget.planner.route) case (final start?, _?))
+          CircleLayer(
+            circles: [
+              CircleMarker(
+                point: start.position,
+                radius: 7,
+                color: Colors.white,
+                borderColor: MapColors.routeEdge,
+                borderStrokeWidth: 3,
               ),
             ],
           ),
@@ -365,6 +417,7 @@ class _SearchBar extends StatelessWidget {
   const _SearchBar({
     required this.planning,
     required this.onRoute,
+    required this.destination,
     required this.enabled,
     required this.onTap,
     required this.onClose,
@@ -373,6 +426,7 @@ class _SearchBar extends StatelessWidget {
 
   final bool planning;
   final bool onRoute;
+  final String? destination;
   final bool enabled;
   final VoidCallback onTap;
   final VoidCallback onClose;
@@ -387,7 +441,7 @@ class _SearchBar extends StatelessWidget {
       shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
-        onTap: enabled && !planning ? onTap : null,
+        onTap: enabled ? onTap : null,
         child: SizedBox(
           height: 52,
           child: Row(
@@ -398,7 +452,7 @@ class _SearchBar extends StatelessWidget {
               Expanded(
                 child: Text(
                   switch ((planning, onRoute)) {
-                    (true, _) => 'Tap the map to set your destination',
+                    (true, _) => destination ?? 'Tap the map to set your destination',
                     (_, true) => 'Following your route',
                     _ => 'Where to?',
                   },
@@ -471,6 +525,7 @@ class _TripSheet extends StatelessWidget {
     required this.canStart,
     required this.onStartTrip,
     required this.onShowDriveMode,
+    required this.onSearch,
   });
 
   final TripController trip;
@@ -479,6 +534,7 @@ class _TripSheet extends StatelessWidget {
   final bool canStart;
   final VoidCallback onStartTrip;
   final VoidCallback onShowDriveMode;
+  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -553,7 +609,7 @@ class _TripSheet extends StatelessWidget {
                           : _PillButton(
                               label: 'Directions',
                               icon: Icons.directions,
-                              onPressed: canStart ? planner.begin : null,
+                              onPressed: canStart ? onSearch : null,
                             ),
                     ),
                     Expanded(
@@ -643,6 +699,15 @@ class _RouteSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (planner.start case final start?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              'From ${start.name}',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, color: MapColors.textMuted),
+            ),
+          ),
         Text.rich(
           TextSpan(
             children: [
