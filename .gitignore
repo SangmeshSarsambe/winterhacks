@@ -33,3 +33,6 @@ local.properties
 *.iml
 .DS_Store
 Thumbs.db
+
+# Logo source files (the app has its own copies)
+Dhundh-Kavach-logo/
