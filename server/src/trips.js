@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { loadTrips, saveTrip as store } from './store.js';
 
 const trips = new Map(); // tripId -> Trip
 const activeTripIds = new Map(); // vehicleId -> tripId
+
+// Brings back the trips saved before a restart. Phones link to them again when they reconnect.
+export async function restoreTrips() {
+  for (const trip of await loadTrips()) if (trip.endedAt === null) trips.set(trip.tripId, trip);
+  return trips.size;
+}
 
 export function saveTrip({ vehicleId, from, to, routeLine }) {
   const trip = {
@@ -14,6 +21,7 @@ export function saveTrip({ vehicleId, from, to, routeLine }) {
     endedAt: null,
   };
   trips.set(trip.tripId, trip);
+  store(trip);
   return trip;
 }
 
@@ -27,7 +35,10 @@ export function startTrip(vehicleId, tripId) {
 
 export function endTrip(vehicleId) {
   const trip = trips.get(activeTripIds.get(vehicleId));
-  if (trip) trip.endedAt = new Date().toISOString();
+  if (trip) {
+    trip.endedAt = new Date().toISOString();
+    store(trip);
+  }
   activeTripIds.delete(vehicleId);
 }
 

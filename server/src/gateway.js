@@ -82,9 +82,11 @@ export function registerGateway(io) {
     onValid(socket, 'location:update', locationUpdate, (update) => {
       socket.join(vehicleRoom(update.vehicleId));
       const vehicle = updateVehicle(update);
-      console.log(
-        `[gateway] ${update.vehicleId} at ${update.lat},${update.lng} ${update.speedKmh} km/h heading ${update.heading}`,
-      );
+      if (config.logLocations) {
+        console.log(
+          `[gateway] ${update.vehicleId} at ${update.lat},${update.lng} ${update.speedKmh} km/h heading ${update.heading}`,
+        );
+      }
       for (const hazardId of removeHazardsLeftBy(vehicle)) {
         io.emit('hazard:cleared', { hazardId });
         console.log(`[hazards] ${hazardId} cleared, ${vehicle.vehicleId} drove on`);

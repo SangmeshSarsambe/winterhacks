@@ -1,9 +1,11 @@
 import { config } from './config.js';
-import * as consoleNotifier from './providers/consoleNotifier.js';
 
-const providers = { console: consoleNotifier };
-const provider = providers[config.notifyProvider];
-if (!provider) throw new Error(`Unknown NOTIFY_PROVIDER "${config.notifyProvider}"`);
+const providers = {
+  console: () => import('./providers/consoleNotifier.js'),
+  ses: () => import('./providers/sesNotifier.js'),
+};
+if (!providers[config.notifyProvider]) throw new Error(`Unknown NOTIFY_PROVIDER "${config.notifyProvider}"`);
+const provider = await providers[config.notifyProvider]();
 
 // Tells the emergency contacts where the crash happened.
 export async function sendSos({ name, lat, lng, emergencyContacts, timestamp }) {

@@ -1,6 +1,8 @@
 import 'dotenv/config';
 
 export const config = {
+  awsRegion: process.env.AWS_REGION ?? 'ap-southeast-2',
+  logLocations: process.env.LOG_LOCATIONS !== 'false', // about 20 lines a second
   port: Number(process.env.PORT ?? 3000),
   snapshotIntervalMs: Number(process.env.SNAPSHOT_INTERVAL_MS ?? 1000),
   vehicleTimeoutMs: Number(process.env.VEHICLE_TIMEOUT_MS ?? 10000),
@@ -33,8 +35,15 @@ export const config = {
   weatherCacheMs: 15 * 60 * 1000,
   weatherTimeoutMs: 5000,
 
-  // Notifications, such as SOS messages: console locally, SNS email on AWS later.
+  // Where hazards and trips are saved: only in memory, or also in DynamoDB to survive a restart.
+  dbProvider: process.env.DB ?? 'memory',
+  hazardsTable: process.env.HAZARDS_TABLE ?? 'dhundh-kavach-hazards',
+  tripsTable: process.env.TRIPS_TABLE ?? 'dhundh-kavach-trips',
+  tripLifetimeMs: 24 * 60 * 60 * 1000,
+
+  // SOS messages: console locally, SES email on AWS.
   notifyProvider: process.env.NOTIFY_PROVIDER ?? 'console',
+  sesFrom: process.env.SES_FROM, // an address verified in SES
   maxEmergencyContacts: 5,
 
   // A crash is confirmed if the driver does not press "I'm OK": the app's 10 s countdown, plus time to arrive.

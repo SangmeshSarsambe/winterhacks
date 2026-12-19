@@ -3,12 +3,27 @@ import { bearing, distance } from '@turf/turf';
 import { config } from './config.js';
 import { angleBetween } from './matcher.js';
 import { snapToRoad } from './roads.js';
+import { deleteHazard, loadHazards, saveHazard } from './store.js';
 
 // hazardId -> { hazard, reporters, lastEventAt, approach, confirmAt, okBy }
 // approach: the path the reporter drove to get there, as [lng, lat] points
 // confirmAt: when a crash counts as confirmed if the driver has not said they are OK
 // okBy: the driver who said they are OK
 const entries = new Map();
+
+// Brings back the hazards saved before a restart.
+export async function restoreHazards() {
+  for (const entry of await loadHazards()) {
+    if (Date.parse(entry.hazard.expiresAt) > Date.now()) entries.set(entry.hazard.hazardId, entry);
+  }
+  return entries.size;
+}
+
+function remove(hazardId) {
+  const known = entries.delete(hazardId);
+  if (known) deleteHazard(hazardId);
+  return known;
+}
 
 // Adds a hazard, or merges the event into a recent one at the same spot.
 // awaitReply: the driver is being asked "Are you OK?", so silence confirms the crash.
@@ -31,6 +46,7 @@ export function addHazard({ type, severity, vehicleId, lat, lng, heading, approa
     merged.confirmed = merged.type === 'crash' && (merged.confirmed || entry.reporters.size > 1);
     entry.confirmAt = merged.confirmed ? null : (entry.confirmAt ?? confirmAt);
     entry.hazard = merged;
+    saveHazard(entry);
     return entry.hazard;
   }
 
@@ -43,14 +59,9 @@ export function addHazard({ type, severity, vehicleId, lat, lng, heading, approa
     expiresAt,
     status: 'active',
   };
-  entries.set(hazard.hazardId, {
-    hazard,
-    reporters: new Set([vehicleId]),
-    lastEventAt: now,
-    approach,
-    confirmAt,
-    okBy: null,
-  });
+  const created = { hazard, reporters: new Set([vehicleId]), lastEventAt: now, approach, confirmAt, okBy: null };
+  entries.set(hazard.hazardId, created);
+  saveHazard(created);
   return hazard;
 }
 
@@ -82,6 +93,7 @@ export function confirmUnansweredCrashes() {
   return due.map((entry) => {
     entry.confirmAt = null;
     entry.hazard = { ...entry.hazard, confirmed: true };
+    saveHazard(entry);
     return entry.hazard;
   });
 }
@@ -97,6 +109,7 @@ export function markDriverOk(vehicleId) {
     entry.okBy = vehicleId;
     const expiresAt = new Date(Date.now() + config.hazardLifetimeMs.stopped).toISOString();
     entry.hazard = { ...entry.hazard, type: 'stopped', severity: 'medium', confirmed: false, expiresAt };
+    saveHazard(entry);
     return entry.hazard;
   });
 }
@@ -109,7 +122,7 @@ export function removeHazardsLeftBy({ vehicleId, lat, lng }) {
       distance([hazard.lng, hazard.lat], [lng, lat], { units: 'meters' }) > config.mergeDistanceM,
   );
   return left.map(({ hazard: { hazardId } }) => {
-    entries.delete(hazardId);
+    remove(hazardId);
     return hazardId;
   });
 }
@@ -128,20 +141,20 @@ export function hasReported(hazardId, vehicleId) {
 
 // Returns false if there is no such hazard.
 export function removeHazard(hazardId) {
-  return entries.delete(hazardId);
+  return remove(hazardId);
 }
 
 export function removeExpiredHazards() {
   const now = Date.now();
   const expired = getActiveHazards().filter((hazard) => Date.parse(hazard.expiresAt) <= now);
   return expired.map(({ hazardId }) => {
-    entries.delete(hazardId);
+    remove(hazardId);
     return hazardId;
   });
 }
 
 export function removeAllHazards() {
   const hazardIds = [...entries.keys()];
-  entries.clear();
+  hazardIds.forEach(remove);
   return hazardIds;
 }

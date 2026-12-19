@@ -6,12 +6,12 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { handleDriverReport } from './events.js';
 import { registerGateway } from './gateway.js';
-import { getActiveHazards, removeHazard } from './hazards.js';
+import { getActiveHazards, removeHazard, restoreHazards } from './hazards.js';
 import { getRoute } from './routes.js';
 import { getRouteWeather } from './weather.js';
 import { searchPlaces } from './places.js';
 import { sendSos } from './sos.js';
-import { saveTrip } from './trips.js';
+import { restoreTrips, saveTrip } from './trips.js';
 
 const app = express();
 const httpServer = createServer(app);
@@ -174,6 +174,9 @@ app.post('/api/sos', async (req, res) => {
 app.use(express.static(fileURLToPath(new URL('../../dashboard', import.meta.url))));
 
 const { sendAlert } = registerGateway(io);
+
+const [hazardCount, tripCount] = await Promise.all([restoreHazards(), restoreTrips()]);
+if (hazardCount + tripCount > 0) console.log(`[store] restored ${hazardCount} hazards and ${tripCount} trips`);
 
 httpServer.listen(config.port, () => {
   console.log(`[server] listening on http://localhost:${config.port}`);
