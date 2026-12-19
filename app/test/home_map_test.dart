@@ -42,6 +42,7 @@ void main() {
     );
     expect(layer.markers.single.point, const LatLng(28.2, 77.56));
     expect(find.text('Start trip'), findsOneWidget);
+    expect(find.widgetWithText(SwitchListTile, 'Demo drive'), findsOneWidget);
   });
 
   testWidgets('jumps to a position far away, but not after a small move', (tester) async {

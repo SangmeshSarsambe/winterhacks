@@ -1,4 +1,5 @@
-import 'dart:math' show max;
+import 'dart:async';
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -45,8 +46,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   final _mapController = MapController();
   bool _mapReady = false;
 
-  /// Off once the driver drags the map, until they press the centre button.
+  /// Off once the driver drags the map, until they press the centre button or leave it for a while.
   bool _following = true;
+  Timer? _recentreTimer;
 
   // Positions arrive about once a second. The car slides from one to the next.
   late final Ticker _ticker = createTicker(_onFrame);
@@ -68,6 +70,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   void dispose() {
     widget.trip.removeListener(_onTripChanged);
     widget.planner.removeListener(_onPlannerChanged);
+    _recentreTimer?.cancel();
     _ticker.dispose();
     _carPosition.dispose();
     _mapController.dispose();
@@ -83,6 +86,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     } else if (!trip.tripActive && _ticker.isActive) {
       widget.planner.cancel();
       _ticker.stop();
+      _recentreTimer?.cancel();
+      _following = true;
+      if (_mapReady) _mapController.rotate(0); // north up again
       _carPosition.value = _slideTo;
     }
 
@@ -199,27 +205,51 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     if (_following && _mapReady) _moveCameraTowards(car);
   }
 
-  /// Follows the car, zooming out to include the crash while an alert shows.
+  /// Keeps the car in the centre with the road ahead pointing up, like a navigation app.
+  /// Zooms out to include the hazard while an alert shows.
   void _moveCameraTowards(LatLng car) {
     final camera = _mapController.camera;
-    var center = car;
-    var zoom = AppConfig.mapZoom;
-    if (widget.alerts.currentHazard case final hazard?) {
-      // The pop-up covers the lower part of the screen, including some of the map.
-      final screenHeight = MediaQuery.sizeOf(context).height;
-      final covered = screenHeight * AppConfig.popupMaxHeight - (screenHeight - camera.nonRotatedSize.height);
-      final fitted = CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints([car, hazard.position]),
-        padding: EdgeInsets.fromLTRB(60, 80, 60, 40 + max(0, covered)),
-        maxZoom: AppConfig.mapZoom,
-      ).fit(camera);
-      center = fitted.center;
-      zoom = fitted.zoom;
+    final trip = widget.trip;
+    // The heading means nothing when standing still, so keep the last one.
+    final turn = trip.isMoving ? (-trip.heading - camera.rotation + 540) % 360 - 180 : 0.0;
+    final rotation = camera.rotation + turn * AppConfig.cameraEasing;
+
+    // Pop-ups cover the lower part of the screen, including some of the map.
+    final danger = popupDanger(trip, widget.alerts);
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final mapHeight = camera.nonRotatedSize.height;
+    final covered = danger == null && trip.crashCountdown.secondsLeft == null
+        ? 0.0
+        : max(0.0, screenHeight * AppConfig.popupMaxHeight - (screenHeight - mapHeight));
+
+    var targetZoom = AppConfig.drivingZoom;
+    if (danger != null) {
+      final roomAhead = max(1.0, (mapHeight - covered) / 2 - AppConfig.hazardTopMarginPx);
+      final zoomToFit = log(_metresPerPixel(car, 0) * roomAhead / max(1.0, danger.distanceM)) / ln2;
+      targetZoom = min(targetZoom, zoomToFit);
     }
-    _mapController.move(
-      _between(camera.center, center, AppConfig.cameraEasing),
-      lerpDouble(camera.zoom, zoom, AppConfig.cameraEasing)!,
-    );
+    final zoom = lerpDouble(camera.zoom, targetZoom, AppConfig.cameraEasing)!;
+
+    // Centre the car in the part of the map that is not covered.
+    final center = covered == 0
+        ? car
+        : const Distance().offset(car, covered / 2 * _metresPerPixel(car, zoom), 180 - rotation);
+    _mapController.moveAndRotate(_between(camera.center, center, AppConfig.cameraEasing), zoom, rotation);
+  }
+
+  /// How much ground one pixel covers, for the 256 px tiles of a web map.
+  static double _metresPerPixel(LatLng at, double zoom) =>
+      156543.03392 * cos(at.latitudeInRad) / pow(2, zoom);
+
+  /// The driver moved the map: leave it there for a while, then follow the car again.
+  void _onMapMoved() {
+    if (_following) setState(() => _following = false);
+    _recentreTimer?.cancel();
+    if (widget.trip.tripActive) {
+      _recentreTimer = Timer(AppConfig.recentreAfter, () {
+        if (widget.trip.tripActive) setState(() => _following = true);
+      });
+    }
   }
 
   /// A reopened map keeps its old view, so always start at the car.
@@ -232,6 +262,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       LatLng(lerpDouble(a.latitude, b.latitude, t)!, lerpDouble(a.longitude, b.longitude, t)!);
 
   void _centreOnCar(LatLng position) {
+    _recentreTimer?.cancel();
     setState(() => _following = true);
     if (!_ticker.isActive) _mapController.move(position, AppConfig.mapZoom);
   }
@@ -286,11 +317,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
                       onTap: _openSearch,
                       onClose: planner.cancel,
                       onSettings: switch (widget.settings) {
-                        final settings? => () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => SettingsScreen(settings: settings, trip: trip),
-                          ),
-                        ),
+                        final settings? => () => Navigator.of(
+                          context,
+                        ).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(settings: settings))),
                         null => null,
                       },
                     )
@@ -308,17 +337,24 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       ),
       // While driving it shows only after the driver moved the map.
       floatingActionButton: showMap && !(trip.tripActive && _following)
-          ? FloatingActionButton.small(
-              tooltip: 'Centre on my position',
-              elevation: 3,
-              shape: const CircleBorder(),
-              onPressed: () => _centreOnCar(position),
-              child: const Icon(Icons.my_location),
-            )
+          ? trip.tripActive
+                ? FloatingActionButton.extended(
+                    onPressed: () => _centreOnCar(position),
+                    icon: const Icon(Icons.navigation),
+                    label: const Text('Recentre'),
+                  )
+                : FloatingActionButton.small(
+                    tooltip: 'Centre on my position',
+                    elevation: 3,
+                    shape: const CircleBorder(),
+                    onPressed: () => _centreOnCar(position),
+                    child: const Icon(Icons.my_location),
+                  )
           : null,
       bottomNavigationBar: trip.tripActive
           ? DrivingPanel(trip: trip, onReport: _report)
           : _TripSheet(
+              trip: trip,
               planner: planner,
               alerts: widget.alerts,
               canStart: showMap,
@@ -334,12 +370,12 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       options: MapOptions(
         initialCenter: position,
         initialZoom: AppConfig.mapZoom,
-        // North stays up, so the direction cone on the car stays true.
+        // The map turns by itself during a trip. Turning it by hand would only confuse.
         interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
         onMapReady: _onMapReady,
         onTap: (_, point) => _onMapTap(point),
         onPositionChanged: (_, hasGesture) {
-          if (hasGesture && _following) setState(() => _following = false);
+          if (hasGesture) _onMapMoved();
         },
       ),
       children: [
@@ -385,6 +421,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
                 width: 48,
                 height: 48,
                 alignment: Alignment.topCenter,
+                rotate: true,
                 child: const Icon(Icons.location_on, size: 48, color: MapColors.pin),
               ),
             ],
@@ -397,6 +434,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
                 point: hazard.position,
                 width: HazardMarker.size,
                 height: HazardMarker.size,
+                rotate: true, // stays upright when the map turns
                 child: HazardMarker(hazard: hazard),
               ),
           ],
@@ -557,6 +595,7 @@ class _StatusChip extends StatelessWidget {
 /// The white sheet at the bottom before a trip, like a maps app: route details and the main actions.
 class _TripSheet extends StatelessWidget {
   const _TripSheet({
+    required this.trip,
     required this.planner,
     required this.alerts,
     required this.canStart,
@@ -564,6 +603,7 @@ class _TripSheet extends StatelessWidget {
     required this.onSearch,
   });
 
+  final TripController trip;
   final RoutePlanner planner;
   final AlertController alerts;
   final bool canStart;
@@ -601,7 +641,14 @@ class _TripSheet extends StatelessWidget {
                   'Get warned about crashes ahead, with or without a route.',
                   style: TextStyle(fontSize: 16, color: MapColors.textMuted),
                 ),
-              const SizedBox(height: 14),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Demo drive'),
+                subtitle: const Text('Pretend to drive on the demo road'),
+                value: trip.demoDrive,
+                onChanged: trip.setDemoDrive,
+              ),
+              const SizedBox(height: 8),
               Row(
                 spacing: 12,
                 children: [

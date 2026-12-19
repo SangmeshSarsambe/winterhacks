@@ -95,6 +95,15 @@ class AppConfig {
 
   static const mapZoom = 15.0;
 
+  // During a trip the map turns so the road ahead points up, with the car in the centre.
+  static const drivingZoom = 16.0;
+
+  /// Follow the car again this long after the driver last moved the map.
+  static const recentreAfter = Duration(seconds: 10);
+
+  /// Space left above a hazard when the map zooms out to show it, clear of the status bar.
+  static const hazardTopMarginPx = 80.0;
+
   /// How quickly the map catches up with the car each frame, from 0 to 1.
   static const cameraEasing = 0.08;
 

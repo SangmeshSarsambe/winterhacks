@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../services/emergency_settings.dart';
-import '../services/trip_controller.dart';
 import '../theme.dart';
 
-/// Emergency contacts for the SOS after a crash, the alert voice, and demo drive.
+/// Emergency contacts for the SOS after a crash, and the alert voice.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.settings, this.trip});
+  const SettingsScreen({super.key, required this.settings});
 
   final EmergencySettings settings;
-
-  /// For the demo drive switch. Optional in tests.
-  final TripController? trip;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -96,17 +92,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: widget.settings.setHindiVoice,
               ),
             ),
-            if (widget.trip case final trip?)
-              ListenableBuilder(
-                listenable: trip,
-                builder: (context, _) => SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Demo drive'),
-                  subtitle: const Text('Pretend to drive on the demo road, to try the app without moving'),
-                  value: trip.demoDrive,
-                  onChanged: trip.tripActive ? null : trip.setDemoDrive,
-                ),
-              ),
           ],
         ),
       ),

@@ -190,6 +190,63 @@ void main() {
     await tester.pump(const Duration(seconds: 15));
   });
 
+  testWidgets('keeps the car in the centre with the road ahead up, and recentres after a drag', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await startTrip(tester);
+    MapCamera camera() => tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!.camera;
+    Future<void> settle(int seconds) async {
+      for (var i = 0; i < seconds * 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // How far the car is from the centre of the map on screen.
+    double offCentre() =>
+        (camera().latLngToScreenOffset(const LatLng(28.2, 77.56)) -
+                camera().nonRotatedSize.center(Offset.zero))
+            .distance;
+
+    await settle(10);
+    expect(camera().rotation.abs() % 360, closeTo(180, 1), reason: 'driving south, so south is up');
+    expect(offCentre(), lessThan(2));
+    expect(find.text('Recentre'), findsNothing);
+
+    await tester.drag(find.byType(FlutterMap), const Offset(0, 150));
+    await settle(1);
+    expect(offCentre(), greaterThan(100), reason: 'stays where the driver moved it');
+    await tester.tap(find.text('Recentre'));
+    await settle(8);
+    expect(offCentre(), lessThan(2));
+
+    await tester.drag(find.byType(FlutterMap), const Offset(0, 150));
+    await settle(20);
+    expect(offCentre(), lessThan(2), reason: 'recentres by itself');
+
+    // The pop-up covers part of the map: the car and the crash stay above it.
+    warn('h_1', 28.19);
+    await settle(8);
+    final car = camera().latLngToScreenOffset(const LatLng(28.2, 77.56));
+    final crash = camera().latLngToScreenOffset(const LatLng(28.19, 77.56));
+    expect(car.dx, closeTo(210, 3));
+    expect(car.dy, lessThan(430));
+    expect(crash.dy, inExclusiveRange(40, car.dy));
+
+    await tester.tap(find.text('Got it'));
+    await tester
+        .pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 1),
+        )
+        .catchError((_) => 0);
+    await tester.tap(find.text('End trip'));
+    await tester.pump();
+    expect(camera().rotation, 0, reason: 'north up again');
+    await tester.pump(const Duration(seconds: 15));
+  });
+
   testWidgets('reports what the driver saw, where they are', (tester) async {
     await pumpApp(tester);
     await startTrip(tester);
