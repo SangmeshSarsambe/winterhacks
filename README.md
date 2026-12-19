@@ -2,7 +2,7 @@
 
 A phone-based crash warning network for fog and smog.
 
-When a vehicle brakes hard, stops suddenly or crashes, app users behind it on the same road and in the same direction get an instant voice alert and a large red banner. Everyone within 1.5 km is warned. The app always works as if in dense fog, where drivers cannot see the danger themselves, so it never depends on a weather estimate.
+When a vehicle brakes hard, stops suddenly or crashes, app users behind it on the same road and in the same direction get an instant voice alert and a pop-up over the lower half of the screen, so the map stays visible. Everyone within 1.5 km is warned. Warnings are yellow at first and turn red once a crash is confirmed: the driver does not answer "Are you OK?", or a second vehicle reports the same spot. The app always works as if in dense fog, where drivers cannot see the danger themselves, so it never depends on a weather estimate.
 
 > Status: early development. The features above are being built.
 
@@ -70,14 +70,18 @@ Open http://localhost:8080, allow location access and press **Start trip**. With
 
 To get a warning without driving, with the simulator running:
 
-1. On the dashboard, press **Reset**. In the app, turn on **Demo drive**, which places you between cars 9 and 10.
-2. Press **Start** on the dashboard and **Start trip** in the app. Drive mode opens, with your speed and the nearest danger ahead. Press **Map** to see the map, where the brake and crash buttons are.
-3. On the dashboard, crash car 1. The app shows a yellow banner, then a red one as you get closer, each with a sound and voice. The crash is marked on the map. On a phone the alert sounds like an alarm at full volume, even in silent mode, then the volume goes back to where it was.
-4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown. On a phone with a motion sensor, shaking it hard several times during a demo drive counts as a crash too.
+1. On the dashboard, press **Reset**. In the app, press the contacts icon at the top and turn on **Demo drive**, which places you between cars 9 and 10.
+2. Press **Start** on the dashboard and **Start trip** in the app. The map follows you, with the nearest danger at the top and your speed at the bottom.
+3. On the dashboard, crash car 1. The app warns you of a possible accident in yellow, then in red once it is confirmed, each with a sound and voice. A 1.5 km circle marks the crash zone on the map. If you are still above 50 km/h inside it, the alarm repeats. On a phone the alert sounds like an alarm at full volume, even in silent mode, then the volume goes back to where it was.
+4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown, with a button to call 112. **I'm OK** turns the crash into a stopped vehicle for the cars behind. On a phone with a motion sensor, shaking it hard several times during a demo drive counts as a crash too.
+
+To report something you pass, press **Report**, then **Stopped vehicle** or **Accident**. Cars behind you are warned.
+
+Alerts are spoken in English or Hindi. Press the contacts icon to choose. Hindi needs a Hindi voice on the phone.
 
 To set up the SOS, press the contacts icon at the top and add your name and up to five email addresses. If a crash countdown runs out without **I'm OK**, the server sends them your location. Locally it only prints the message in the server log.
 
-To plan a route, press **Where to?** or **Directions** and search for a place or address, as in a maps app. You can also change where the route starts, or choose a place on the map. The route comes from OSRM through the server, with the number of crashes on it and the current weather along it from Open-Meteo, such as fog and how far you can see. The weather is only shown to you: warnings work the same in any weather. Start the trip, and a crash anywhere ahead on the route sends a quiet blue heads-up.
+To plan a route, press **Where to?** or **Directions** and search for a place or address, as in a maps app. You can also change where the route starts, or choose a place on the map. The route comes from OSRM through the server, with the number of crashes and stopped vehicles on it and the current weather along it from Open-Meteo, such as fog and how far you can see. The weather is only shown to you: warnings work the same in any weather. Start the trip, and a crash anywhere ahead on the route sends a quiet blue heads-up.
 
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
 
@@ -103,6 +107,7 @@ If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<ad
 | [vibration](https://pub.dev/packages/vibration) | App vibration | BSD-2-Clause |
 | [audioplayers](https://pub.dev/packages/audioplayers) | App alert sounds | MIT |
 | [dio](https://pub.dev/packages/dio) | App requests to the REST API | MIT |
+| [url_launcher](https://pub.dev/packages/url_launcher) | App button to call 112 | BSD-3-Clause |
 | [sensors_plus](https://pub.dev/packages/sensors_plus) | App accelerometer | BSD-3-Clause |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |
