@@ -71,7 +71,9 @@ Open http://localhost:8080, allow location access and press **Start trip**. With
 To get a warning without driving, with the simulator running:
 
 1. On the dashboard, press **Reset**. In the app, turn on **Demo drive**, which places you between cars 9 and 10.
-2. Press **Start** on the dashboard and **Start trip** in the app. The map follows you and turns so the road ahead points up, with the nearest danger at the top and your speed at the bottom.
+2. Press **Start** on the dashboard and **Start trip** in the app. The map follows you and turns so the road ahead points up, with the nearest danger at the top and your speed at the bottom. Turn the map with two fingers if you like: **Recentre** brings it back.
+
+   On Android, going back or to the home screen does not end the trip. The map shrinks into a small floating window, and a notification shows the road ahead with an **End trip** button. This works in a demo drive too.
 3. On the dashboard, crash car 1. The app warns you of a possible accident in yellow, then in red once it is confirmed, each with a sound and voice. A 1.5 km circle marks the crash zone on the map. If you are still above 50 km/h inside it, the alarm repeats. On a phone the alert sounds like an alarm at full volume, even in silent mode, then the volume goes back to where it was.
 4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown, with a button to call 112. **I'm OK** turns the crash into a stopped vehicle for the cars behind. On a phone with a motion sensor, shaking it hard several times during a demo drive counts as a crash too.
 
