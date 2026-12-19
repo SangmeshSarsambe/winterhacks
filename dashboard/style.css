@@ -39,18 +39,23 @@ button.primary:hover { background: #163f8c; }
 button.danger { border-color: #b81616; background: #b81616; color: #fff; }
 button.danger:hover { background: #931010; }
 button:focus-visible, select:focus-visible { outline: 3px solid #5aa0f2; outline-offset: 1px; }
+button:disabled { opacity: 0.55; cursor: default; }
+#sim-state { margin: 10px 0 0; color: var(--slate); font-size: 14px; font-variant-numeric: tabular-nums; }
 #counter { display: flex; align-items: center; gap: 12px; margin: 0; }
 #warned-count { font: 800 44px/1 Unbounded, system-ui, sans-serif; }
 #warned-time { color: var(--slate); }
 
 /* Cars and hazards */
-.car { width: 24px; height: 24px; border: 2px solid #fff; border-radius: 12px; font: 700 11px/20px Inter, system-ui, sans-serif; text-align: center; transition: background-color 0.3s; }
+.car { position: relative; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 12px; font: 700 11px/20px Inter, system-ui, sans-serif; text-align: center; transition: background-color 0.3s; }
 .car, .legend i { background: var(--normal); color: #fff; }
 .car.headsup, .car.reminder, .legend .reminder { background: var(--reminder); color: #111; }
 .car.urgent, .legend .urgent { background: var(--urgent); }
 .car.stopped, .legend .stopped { background: var(--stopped); }
 .car.app, .legend .app { border: 3px solid #1769e0; }
 .car.app { width: 40px; margin-left: -8px; line-height: 18px; }
+.speed { position: absolute; top: 50%; left: calc(100% + 5px); padding: 0 5px; border-radius: 4px; background: rgb(255 255 255 / 90%); color: var(--navy); font: 600 11px/15px Inter, system-ui, sans-serif; white-space: nowrap; translate: 0 -50%; }
+.speed.west { left: auto; right: calc(100% + 5px); }
+.car.stopped .speed { display: none; }
 .car.selected { outline: 3px solid #1769e0; }
 .hazard { width: 80px; height: 80px; border-radius: 50%; background: var(--urgent); animation: pulse 1.5s ease-out infinite; }
 .hazard.possible { background: var(--reminder); }

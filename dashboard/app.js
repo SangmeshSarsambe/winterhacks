@@ -6,9 +6,12 @@ const PLAYBACK_DELAY_MS = 2000;
 const MAX_SLIDE_M = 500; // longer moves, such as a reset, jump instead of sliding
 const STOPPED_BELOW_KMH = 5; // a car that drives on after braking is no longer shown as stopped
 const KEEP_LEFT_PX = 10; // keeps the two directions apart when zoomed out
+const START_TIMEOUT_MS = 5000; // the simulator normally answers within a second
 const labelOf = ({ type, confirmed }) =>
   type === 'stopped' ? 'Vehicle stopped' : confirmed ? 'Accident' : 'Possible accident';
 
+const startButton = document.getElementById('start');
+const simState = document.getElementById('sim-state');
 const statusText = document.getElementById('status');
 const warnedCount = document.getElementById('warned-count');
 const warnedTime = document.getElementById('warned-time');
@@ -25,6 +28,7 @@ const hazards = new Map(); // hazardId -> { hazard, marker, reporters }
 let hasFitted = false;
 let zooming = false;
 let clockOffsetMs = Infinity; // browser clock minus server clock
+let startPressedAt = null; // set until the cars move
 let hazardSeenAt = null; // set until the next snapshot shows who was warned
 
 // Simulated cars are called sim_1, sim_2... and can be controlled here. Phones cannot.
@@ -38,6 +42,9 @@ const SmoothMarker = L.Marker.extend({
   },
 });
 
+// Labels go on the outer side of the road, away from the other carriageway.
+const isNorthbound = (heading) => heading < 90 || heading > 270;
+
 // Draws an element slightly to the driver's left, like traffic in India.
 function keepLeft(element, heading) {
   const left = ((heading - 90) * Math.PI) / 180;
@@ -48,6 +55,8 @@ function createCar(vehicle) {
   const carNumber = simCarNumber(vehicle.vehicleId);
   const dot = document.createElement('div');
   dot.textContent = carNumber ?? 'App';
+  const speed = document.createElement('span');
+  dot.append(speed);
   const marker = new SmoothMarker([vehicle.lat, vehicle.lng], {
     icon: L.divIcon({ html: dot, className: '', iconSize: [24, 24] }),
     title: carNumber ? `Select car ${carNumber}` : 'A phone running the app',
@@ -57,7 +66,7 @@ function createCar(vehicle) {
     marker.on('click', () => selectCar(carNumber));
     addCarOption(carNumber);
   }
-  return { marker, dot, track: [] };
+  return { marker, dot, speed, track: [] };
 }
 
 function addCarOption(carNumber) {
@@ -88,7 +97,12 @@ function showHazard(hazard) {
     interactive: false,
     zIndexOffset: -1000,
   })
-    .bindTooltip(labelOf(hazard), { permanent: true, direction: 'right', offset: [24, 0] })
+    .bindTooltip(labelOf(hazard), {
+      permanent: true,
+      // The other side of the road from the speeds.
+      direction: isNorthbound(hazard.heading) ? 'right' : 'left',
+      offset: [isNorthbound(hazard.heading) ? 24 : -24, 0],
+    })
     .addTo(map);
   hazards.set(hazard.hazardId, { hazard, marker, reporters });
 }
@@ -105,6 +119,29 @@ function showWarnedCount(vehicles) {
   warnedCount.textContent = warned;
   warnedTime.textContent = `in ${seconds} s`;
   hazardSeenAt = null;
+}
+
+// Shows what the simulated cars are really doing, so Start has a visible result.
+function showSimState(vehicles) {
+  const speeds = vehicles.filter(({ vehicleId }) => simCarNumber(vehicleId)).map(({ speedKmh }) => speedKmh);
+  const driving = speeds.filter((speed) => speed >= STOPPED_BELOW_KMH);
+  if (driving.length > 0) startPressedAt = null;
+  const starting = startPressedAt !== null && performance.now() - startPressedAt < START_TIMEOUT_MS;
+
+  startButton.disabled = speeds.length === 0 || driving.length > 0 || starting;
+  startButton.textContent = driving.length > 0 ? 'Running' : starting ? 'Starting…' : 'Start';
+  if (speeds.length === 0) {
+    simState.textContent = 'No simulated cars. Run npm start in the simulator folder.';
+  } else if (driving.length > 0) {
+    const average = Math.round(driving.reduce((sum, speed) => sum + speed, 0) / driving.length);
+    simState.textContent = `${driving.length} of ${speeds.length} driving, average ${average} km/h`;
+  } else if (starting) {
+    simState.textContent = 'Starting the cars…';
+  } else if (startPressedAt !== null) {
+    simState.textContent = 'The cars did not start. Check the simulator, then try again.';
+  } else {
+    simState.textContent = `${speeds.length} cars ready. Press Start.`;
+  }
 }
 
 function addToTrack(track, vehicle) {
@@ -144,6 +181,8 @@ function showVehicles(vehicles) {
     if (stopped) car.marker.setZIndexOffset(2000); // never hidden under passing cars
     else car.marker.setZIndexOffset(simCarNumber(vehicle.vehicleId) ? 0 : 1000);
 
+    car.speed.textContent = `${Math.round(vehicle.speedKmh)} km/h`;
+    car.speed.className = isNorthbound(vehicle.heading) ? 'speed west' : 'speed';
     keepLeft(car.dot, vehicle.heading);
     addToTrack(car.track, vehicle);
   }
@@ -158,6 +197,7 @@ function showVehicles(vehicles) {
     hasFitted = true;
   }
   statusText.textContent = `Live: ${vehicles.length} ${vehicles.length === 1 ? 'vehicle' : 'vehicles'}`;
+  showSimState(vehicles);
   showWarnedCount(vehicles);
 }
 
@@ -194,7 +234,11 @@ socket.on('connect', async () => {
   for (const hazardId of [...hazards.keys()]) removeHazard(hazardId);
   for (const hazard of active) showHazard(hazard);
 });
-socket.on('disconnect', () => { statusText.textContent = 'Disconnected. Reconnecting…'; });
+socket.on('disconnect', () => {
+  statusText.textContent = 'Disconnected. Reconnecting…';
+  simState.textContent = 'Waiting for the server…';
+  startButton.disabled = true;
+});
 socket.on('connect_error', () => { statusText.textContent = `Cannot reach ${serverUrl}. Retrying…`; });
 socket.on('vehicles:snapshot', ({ vehicles }) => showVehicles(vehicles));
 socket.on('hazard:new', (hazard) => {
@@ -211,8 +255,13 @@ document.getElementById('controls').addEventListener('submit', (event) => {
   const action = event.submitter.value;
   if (action === 'start') {
     socket.emit('sim:command', { action });
+    startPressedAt = performance.now();
+    startButton.disabled = true;
+    startButton.textContent = 'Starting…';
+    simState.textContent = 'Starting the cars…';
   } else if (action === 'reset') {
     socket.emit('sim:command', { action });
+    startPressedAt = null;
     warnedCount.textContent = '0';
     warnedTime.textContent = 'No incident yet';
     hasFitted = false; // show the cars at their starting positions again
