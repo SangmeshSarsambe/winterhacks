@@ -13,12 +13,15 @@ import '../services/alert_controller.dart';
 import '../services/danger.dart';
 import '../services/emergency_settings.dart';
 import '../services/route_planner.dart';
+import '../services/trip_background.dart';
 import '../services/trip_controller.dart';
 import '../theme.dart';
 import '../widgets/car_dot.dart';
+import '../widgets/compass.dart';
 import '../widgets/driving.dart';
 import '../widgets/hazard_marker.dart';
 import '../widgets/pill_button.dart';
+import '../widgets/switch_row.dart';
 import 'place_search.dart';
 import 'settings.dart';
 
@@ -29,6 +32,7 @@ class HomeMapScreen extends StatefulWidget {
     required this.planner,
     required this.alerts,
     this.settings,
+    this.background,
   });
 
   final TripController trip;
@@ -37,6 +41,9 @@ class HomeMapScreen extends StatefulWidget {
 
   /// Emergency contacts, edited from the app bar. Optional in tests.
   final EmergencySettings? settings;
+
+  /// Keeps trips running behind other apps. Optional in tests.
+  final TripBackground? background;
 
   @override
   State<HomeMapScreen> createState() => _HomeMapScreenState();
@@ -194,6 +201,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     }
   }
 
+  /// Whether the app is now the small floating window over other apps.
+  bool get _floating => widget.background?.floating.value ?? false;
+
   void _onFrame(Duration elapsed) {
     _now = elapsed;
     final from = _slideFrom;
@@ -215,19 +225,24 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     final rotation = camera.rotation + turn * AppConfig.cameraEasing;
 
     // Pop-ups cover the lower part of the screen, including some of the map.
-    final danger = popupDanger(trip, widget.alerts);
+    final danger = _floating ? nearestDangerAhead(trip, widget.alerts) : popupDanger(trip, widget.alerts);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final mapHeight = camera.nonRotatedSize.height;
-    final covered = danger == null && trip.crashCountdown.secondsLeft == null
+    final covered = _floating || (danger == null && trip.crashCountdown.secondsLeft == null)
         ? 0.0
         : max(0.0, screenHeight * AppConfig.popupMaxHeight - (screenHeight - mapHeight));
 
     var targetZoom = AppConfig.drivingZoom;
     if (danger != null) {
-      final roomAhead = max(1.0, (mapHeight - covered) / 2 - AppConfig.hazardTopMarginPx);
+      final roomAhead = max(
+        AppConfig.minRoomAheadPx,
+        (mapHeight - covered) / 2 - AppConfig.hazardTopMarginPx,
+      );
       final zoomToFit = log(_metresPerPixel(car, 0) * roomAhead / max(1.0, danger.distanceM)) / ln2;
       targetZoom = min(targetZoom, zoomToFit);
     }
+    // The floating window shows little road at the usual zoom.
+    if (_floating) targetZoom = min(targetZoom, AppConfig.floatingZoom);
     final zoom = lerpDouble(camera.zoom, targetZoom, AppConfig.cameraEasing)!;
 
     // Centre the car in the part of the map that is not covered.
@@ -270,8 +285,15 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.trip, widget.alerts]),
-      builder: (context, _) => _buildScreen(widget.trip),
+      listenable: Listenable.merge([widget.trip, widget.alerts, ?widget.background?.floating]),
+      builder: (context, _) => PopScope(
+        // Going back must not end a trip by closing the app.
+        canPop: !widget.trip.tripActive || widget.background == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) widget.background?.leaveApp();
+        },
+        child: _buildScreen(widget.trip),
+      ),
     );
   }
 
@@ -283,6 +305,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     final showMap = position != null && trip.error == null;
     if (!showMap) _mapReady = false;
     final planner = widget.planner;
+    final floating = _floating;
     return Scaffold(
       backgroundColor: Colors.white,
       body: Stack(
@@ -299,59 +322,68 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
               _ => const Center(child: Text('Finding your location…')),
             },
           ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (!trip.tripActive)
-                    _SearchBar(
-                      planning: planner.planning,
-                      destination: switch ((planner.destinationName, planner.destination)) {
-                        (final name?, _) => name,
-                        (null, _?) => 'Dropped pin',
-                        _ => null,
-                      },
-                      enabled: showMap,
-                      onTap: _openSearch,
-                      onClose: planner.cancel,
-                      onSettings: switch (widget.settings) {
-                        final settings? => () => Navigator.of(
-                          context,
-                        ).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(settings: settings))),
-                        null => null,
-                      },
-                    )
-                  else if (popupDanger(trip, widget.alerts) == null) // else the pop-up says it
-                    StatusCard(danger: nearestDangerAhead(trip, widget.alerts), connected: trip.connected),
-                  if (!trip.tripActive || trip.notice != null) ...[
-                    const SizedBox(height: 10),
-                    _StatusChip(trip: trip),
+          if (floating)
+            FloatingStatus(
+              danger: nearestDangerAhead(trip, widget.alerts),
+              connected: trip.connected,
+              speedKmh: trip.speedKmh,
+            )
+          else
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!trip.tripActive)
+                      _SearchBar(
+                        planning: planner.planning,
+                        destination: switch ((planner.destinationName, planner.destination)) {
+                          (final name?, _) => name,
+                          (null, _?) => 'Dropped pin',
+                          _ => null,
+                        },
+                        enabled: showMap,
+                        onTap: _openSearch,
+                        onClose: planner.cancel,
+                        onSettings: switch (widget.settings) {
+                          final settings? => () => Navigator.of(
+                            context,
+                          ).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(settings: settings))),
+                          null => null,
+                        },
+                      )
+                    else if (popupDanger(trip, widget.alerts) == null) // else the pop-up says it
+                      StatusCard(danger: nearestDangerAhead(trip, widget.alerts), connected: trip.connected),
+                    if (!trip.tripActive || trip.notice != null) ...[
+                      const SizedBox(height: 10),
+                      _StatusChip(trip: trip),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
         ],
       ),
       // While driving it shows only after the driver moved the map.
-      floatingActionButton: showMap && !(trip.tripActive && _following)
-          ? trip.tripActive
-                ? FloatingActionButton.extended(
-                    onPressed: () => _centreOnCar(position),
-                    icon: const Icon(Icons.navigation),
-                    label: const Text('Recentre'),
-                  )
-                : FloatingActionButton.small(
-                    tooltip: 'Centre on my position',
-                    elevation: 3,
-                    shape: const CircleBorder(),
-                    onPressed: () => _centreOnCar(position),
-                    child: const Icon(Icons.my_location),
-                  )
-          : null,
-      bottomNavigationBar: trip.tripActive
+      floatingActionButton: floating || !showMap || (trip.tripActive && _following)
+          ? null
+          : trip.tripActive
+          ? FloatingActionButton.extended(
+              shape: const StadiumBorder(),
+              onPressed: () => _centreOnCar(position),
+              icon: const Icon(Icons.navigation),
+              label: const Text('Recentre'),
+            )
+          : FloatingActionButton.small(
+              tooltip: 'Centre on my position',
+              shape: const CircleBorder(),
+              onPressed: () => _centreOnCar(position),
+              child: const Icon(Icons.near_me),
+            ),
+      bottomNavigationBar: floating
+          ? null
+          : trip.tripActive
           ? DrivingPanel(trip: trip, onReport: _report)
           : _TripSheet(
               trip: trip,
@@ -370,8 +402,11 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       options: MapOptions(
         initialCenter: position,
         initialZoom: AppConfig.mapZoom,
-        // The map turns by itself during a trip. Turning it by hand would only confuse.
-        interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+        // Turn it with two fingers, as in other maps apps.
+        interactionOptions: const InteractionOptions(rotationThreshold: AppConfig.rotationThresholdDeg),
+        onMapEvent: (event) {
+          if (event is MapEventRotate && event.source != MapEventSource.mapController) _onMapMoved();
+        },
         onMapReady: _onMapReady,
         onTap: (_, point) => _onMapTap(point),
         onPositionChanged: (_, hasGesture) {
@@ -452,6 +487,8 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
             ],
           ),
         ),
+        if (!_floating && !(widget.trip.tripActive && _following))
+          Compass(onPressed: () => _mapController.rotate(0)),
         SimpleAttributionLayer.singleLink(
           text: '© OpenStreetMap contributors',
           alignment: Alignment.bottomLeft,
@@ -487,9 +524,9 @@ class _LocationError extends StatelessWidget {
           children: [
             Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: 16),
-            FilledButton(onPressed: onRetry, child: const Text('Try again')),
-            const SizedBox(height: 8),
-            TextButton(onPressed: onDemoDrive, child: const Text('Try a demo drive instead')),
+            PillButton(label: 'Try again', filled: true, onPressed: onRetry),
+            const SizedBox(height: 10),
+            PillButton(label: 'Try a demo drive instead', onPressed: onDemoDrive),
           ],
         ),
       ),
@@ -519,19 +556,19 @@ class _SearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      elevation: 3,
-      shadowColor: Colors.black45,
-      shape: const StadiumBorder(),
+      elevation: 4,
+      shadowColor: floatingShadow,
+      borderRadius: BorderRadius.circular(cardRadius),
       child: InkWell(
-        customBorder: const StadiumBorder(),
+        borderRadius: BorderRadius.circular(cardRadius),
         onTap: enabled ? onTap : null,
         child: SizedBox(
           height: 52,
           child: Row(
             children: [
-              const SizedBox(width: 16),
-              const Icon(Icons.search, color: MapColors.blue),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
+              const Icon(Icons.search, color: MapColors.textMuted),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   planning ? destination ?? 'Tap the map to set your destination' : 'Where to?',
@@ -540,12 +577,16 @@ class _SearchBar extends StatelessWidget {
                 ),
               ),
               if (planning)
-                IconButton(tooltip: 'Cancel route', onPressed: onClose, icon: const Icon(Icons.close))
+                IconButton(
+                  tooltip: 'Cancel route',
+                  onPressed: onClose,
+                  icon: const Icon(Icons.cancel, color: MapColors.textMuted),
+                )
               else if (onSettings != null)
                 IconButton(
                   tooltip: 'Emergency contacts',
                   onPressed: onSettings,
-                  icon: const Icon(Icons.contact_emergency_outlined, color: MapColors.textMuted),
+                  icon: const Icon(Icons.account_circle, size: 30, color: MapColors.blue),
                 ),
               const SizedBox(width: 4),
             ],
@@ -573,7 +614,7 @@ class _StatusChip extends StatelessWidget {
     return Material(
       color: Colors.white,
       elevation: 2,
-      shadowColor: Colors.black38,
+      shadowColor: floatingShadow,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -616,12 +657,12 @@ class _TripSheet extends StatelessWidget {
     return Material(
       color: Colors.white,
       elevation: 12,
-      shadowColor: Colors.black54,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      shadowColor: floatingShadow,
+      borderRadius: sheetShape,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -629,26 +670,36 @@ class _TripSheet extends StatelessWidget {
               Center(
                 child: Container(
                   width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(color: MapColors.line, borderRadius: BorderRadius.circular(2)),
+                  height: 5,
+                  decoration: BoxDecoration(color: MapColors.line, borderRadius: BorderRadius.circular(3)),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               if (planning)
                 _RouteSummary(planner: planner, alerts: alerts)
-              else
+              else ...[
                 const Text(
-                  'Get warned about crashes ahead, with or without a route.',
+                  'Ready to drive',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'You will be warned about crashes ahead.',
                   style: TextStyle(fontSize: 16, color: MapColors.textMuted),
                 ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Demo drive'),
-                subtitle: const Text('Pretend to drive on the demo road'),
-                value: trip.demoDrive,
-                onChanged: trip.setDemoDrive,
+              ],
+              const SizedBox(height: 14),
+              Material(
+                color: MapColors.grouped,
+                borderRadius: BorderRadius.circular(controlRadius),
+                child: SwitchRow(
+                  title: 'Demo drive',
+                  subtitle: 'Pretend to drive on the demo road',
+                  value: trip.demoDrive,
+                  onChanged: trip.setDemoDrive,
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
               Row(
                 spacing: 12,
                 children: [
@@ -717,10 +768,15 @@ class _RouteSummary extends StatelessWidget {
             children: [
               TextSpan(
                 text: time,
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: MapColors.green),
+                style: const TextStyle(
+                  fontSize: 26,
+                  letterSpacing: -0.6,
+                  fontWeight: FontWeight.w700,
+                  color: MapColors.text,
+                ),
               ),
               TextSpan(
-                text: '  (${(route.distanceM / 1000).toStringAsFixed(1)} km)',
+                text: '  ${(route.distanceM / 1000).toStringAsFixed(1)} km',
                 style: const TextStyle(fontSize: 18, color: MapColors.textMuted),
               ),
             ],

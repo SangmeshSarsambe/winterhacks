@@ -55,11 +55,11 @@ class CrashCountdownSheet extends StatelessWidget {
       child: Material(
         color: AppColors.navy,
         elevation: 24,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: sheetShape,
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -71,13 +71,14 @@ class CrashCountdownSheet extends StatelessWidget {
                       child: Column(
                         children: [
                           const FittedBox(
+                            fit: BoxFit.scaleDown,
                             child: Text(
                               'Are you OK?',
                               style: TextStyle(
-                                fontFamily: headingFont,
                                 color: white,
                                 fontSize: 34,
-                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.8,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -85,11 +86,12 @@ class CrashCountdownSheet extends StatelessWidget {
                             Text(
                               '$seconds',
                               style: const TextStyle(
-                                fontFamily: headingFont,
                                 color: white,
-                                fontSize: 72,
-                                height: 1.3,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 80,
+                                height: 1.2,
+                                letterSpacing: -2,
+                                fontFeatures: evenDigits,
+                                fontWeight: FontWeight.w700,
                               ),
                             )
                           else

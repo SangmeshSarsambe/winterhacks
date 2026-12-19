@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../services/emergency_settings.dart';
 import '../theme.dart';
+import '../widgets/pill_button.dart';
+import '../widgets/switch_row.dart';
 
 /// Emergency contacts for the SOS after a crash, and the alert voice.
 class SettingsScreen extends StatefulWidget {
@@ -31,70 +33,112 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  static InputDecoration _field(String label, {String? hint}) => InputDecoration(
+    labelText: label,
+    hintText: hint,
+    border: InputBorder.none,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    errorStyle: const TextStyle(fontSize: 14),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Emergency contacts'), backgroundColor: Colors.white),
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+        ),
+        title: const Text('Emergency contacts'),
+      ),
       body: Form(
         key: _form,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             const Text(
               'Dhundh Kavach',
               textAlign: TextAlign.center,
-              style: TextStyle(fontFamily: headingFont, fontSize: 20, fontWeight: FontWeight.w800),
+              style: TextStyle(fontFamily: brandFont, fontSize: 18, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 8),
-            Image.asset('assets/logo.png', height: 72, semanticLabel: 'Dhundh Kavach logo'),
-            const SizedBox(height: 20),
-            const Text(
-              'If the app detects a crash and you do not press "I\'m OK" within 10 seconds, '
-              'it emails these people your location. They are kept on this phone and sent only then.',
-              style: TextStyle(fontSize: 16, color: MapColors.textMuted),
-            ),
-            const SizedBox(height: 20),
-            TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Your name', border: OutlineInputBorder()),
-              textInputAction: TextInputAction.next,
-              validator: (text) => (text ?? '').trim().isEmpty ? 'Add your name.' : null,
+            const SizedBox(height: 10),
+            Image.asset('assets/logo.png', height: 64, semanticLabel: 'Dhundh Kavach logo'),
+            const SizedBox(height: 24),
+            _Section(
+              note:
+                  'One email per line, up to 5. If the app detects a crash and you do not press "I\'m OK" '
+                  'within 10 seconds, it emails these people your location. They stay on this phone until then.',
+              children: [
+                TextFormField(
+                  controller: _name,
+                  decoration: _field('Your name'),
+                  textInputAction: TextInputAction.next,
+                  validator: (text) => (text ?? '').trim().isEmpty ? 'Add your name.' : null,
+                ),
+                TextFormField(
+                  controller: _contacts,
+                  decoration: _field('Email addresses', hint: 'family@example.com'),
+                  keyboardType: TextInputType.multiline,
+                  minLines: 2,
+                  maxLines: 5,
+                  validator: (text) => EmergencySettings.checkContacts(text ?? ''),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
-            TextFormField(
-              controller: _contacts,
-              decoration: const InputDecoration(
-                labelText: 'Email addresses',
-                hintText: 'family@example.com\nfriend@example.com',
-                helperText: 'One per line, up to 5',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.emailAddress,
-              minLines: 2,
-              maxLines: 5,
-              validator: (text) => EmergencySettings.checkContacts(text ?? ''),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _save,
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-              child: const Text('Save contacts'),
-            ),
-            const Divider(height: 48),
-            ListenableBuilder(
-              listenable: widget.settings,
-              builder: (context, _) => SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Hindi voice alerts'),
-                subtitle: const Text("Uses your phone's Hindi voice. Without one, alerts stay in English."),
-                value: widget.settings.hindiVoice,
-                onChanged: widget.settings.setHindiVoice,
-              ),
+            PillButton(label: 'Save contacts', filled: true, onPressed: _save),
+            const SizedBox(height: 32),
+            _Section(
+              note: "Uses your phone's Hindi voice. Without one, alerts stay in English.",
+              children: [
+                ListenableBuilder(
+                  listenable: widget.settings,
+                  builder: (context, _) => SwitchRow(
+                    title: 'Hindi voice alerts',
+                    subtitle: 'हिंदी में चेतावनी',
+                    value: widget.settings.hindiVoice,
+                    onChanged: widget.settings.setHindiVoice,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A white group of rows with an explanation below, as in iOS settings.
+class _Section extends StatelessWidget {
+  const _Section({required this.children, required this.note});
+
+  final List<Widget> children;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(controlRadius),
+          child: Column(
+            children: [
+              for (final (index, child) in children.indexed) ...[
+                if (index > 0) const Divider(height: 1, thickness: 0.5, indent: 16, color: MapColors.line),
+                child,
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(note, style: const TextStyle(fontSize: 14, color: MapColors.textMuted)),
+        ),
+      ],
     );
   }
 }

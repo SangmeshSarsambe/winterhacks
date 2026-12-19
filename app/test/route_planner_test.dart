@@ -109,7 +109,7 @@ void main() {
         await tester.pump();
         expect(find.text('Dropped pin'), findsOneWidget);
         expect(find.textContaining('18 min', findRichText: true), findsOneWidget);
-        expect(find.textContaining('(21.1 km)', findRichText: true), findsOneWidget);
+        expect(find.textContaining('21.1 km', findRichText: true), findsOneWidget);
         expect(find.text('1 crash or stopped vehicle on this route'), findsOneWidget);
         expect(find.text('Fog 8.0 km into the route, visibility 120 m'), findsOneWidget);
         expect(find.text('Weather by Open-Meteo.com'), findsOneWidget);

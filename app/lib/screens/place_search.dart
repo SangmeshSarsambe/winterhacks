@@ -130,7 +130,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
                   IconButton(
                     tooltip: 'Back',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: MapColors.blue),
                   ),
                   Expanded(
                     child: Column(
@@ -157,7 +157,10 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
                 ],
               ),
             ),
-            if (_searching) const LinearProgressIndicator(minHeight: 2) else const Divider(height: 2),
+            if (_searching)
+              const LinearProgressIndicator(minHeight: 2)
+            else
+              const Divider(height: 2, thickness: 0.5, color: MapColors.line),
             Expanded(
               child: ListView(
                 children: [
@@ -218,16 +221,9 @@ class _Field extends StatelessWidget {
         prefixIcon: icon,
         isDense: true,
         filled: true,
-        fillColor: Colors.white,
+        fillColor: MapColors.fill,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: MapColors.line),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: MapColors.line),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
       ),
     );
   }
@@ -247,7 +243,7 @@ class _Row extends StatelessWidget {
       onTap: onTap,
       leading: CircleAvatar(
         radius: 18,
-        backgroundColor: const Color(0xFFF1F3F4),
+        backgroundColor: MapColors.fill,
         child: Icon(icon, size: 20, color: MapColors.textMuted),
       ),
       title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),

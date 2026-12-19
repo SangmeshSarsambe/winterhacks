@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
+/// The app's button: filled for the main action, tinted for the others.
+/// Long labels and large system text shrink to fit instead of being cut off.
 class PillButton extends StatelessWidget {
   const PillButton({
     super.key,
@@ -22,31 +24,28 @@ class PillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const shape = StadiumBorder();
-    final size = Size.fromHeight(height);
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[Icon(icon, size: 22), const SizedBox(width: 8)],
-        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-      ],
-    );
-    if (filled) {
-      return FilledButton(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(backgroundColor: MapColors.blue, shape: shape, minimumSize: size),
-        child: child,
-      );
-    }
-    return OutlinedButton(
+    final colour = danger ? MapColors.danger : MapColors.blue;
+    return FilledButton(
       onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        shape: shape,
-        minimumSize: size,
-        foregroundColor: danger ? MapColors.danger : MapColors.blue,
-        side: const BorderSide(color: MapColors.line),
+      style: FilledButton.styleFrom(
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        minimumSize: Size.fromHeight(height),
+        backgroundColor: filled ? colour : colour.withValues(alpha: 0.1),
+        foregroundColor: filled ? Colors.white : colour,
+        disabledBackgroundColor: MapColors.fill,
+        disabledForegroundColor: MapColors.textMuted,
       ),
-      child: child,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[Icon(icon, size: 21), const SizedBox(width: 6)],
+            Text(label, maxLines: 1),
+          ],
+        ),
+      ),
     );
   }
 }

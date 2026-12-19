@@ -15,6 +15,7 @@ import 'services/sensor_service.dart';
 import 'services/slow_down_reminder.dart';
 import 'services/socket_service.dart';
 import 'services/sos_service.dart';
+import 'services/trip_background.dart';
 import 'services/trip_controller.dart';
 import 'services/vehicle_id.dart';
 import 'theme.dart';
@@ -41,10 +42,12 @@ Future<void> main() async {
     hazardApi: HazardApi(AppConfig.serverUrl),
   );
   SlowDownReminder(trip: trip, alerts: alerts);
+  final background = TripBackground(trip: trip, alerts: alerts);
   runApp(
     DhundhKavachApp(
       trip: trip,
       settings: settings,
+      background: background,
       planner: RoutePlanner(api: RouteApi(AppConfig.serverUrl)),
       alerts: alerts,
     ),
@@ -61,10 +64,12 @@ class DhundhKavachApp extends StatelessWidget {
     required this.planner,
     required this.alerts,
     required this.settings,
+    required this.background,
   });
 
   final TripController trip;
   final EmergencySettings settings;
+  final TripBackground background;
   final RoutePlanner planner;
   final AlertController alerts;
 
@@ -74,13 +79,26 @@ class DhundhKavachApp extends StatelessWidget {
       title: 'Dhundh Kavach',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      builder: (context, child) => Stack(
-        children: [
-          AlertOverlay(alerts: alerts, trip: trip, child: child!),
-          CrashCountdownSheet(countdown: trip.crashCountdown, sos: trip.sos),
-        ],
+      // The phone's larger text setting still works, up to what fits while driving.
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: AppConfig.maxTextScale,
+        child: ValueListenableBuilder(
+          valueListenable: background.floating,
+          builder: (context, floating, _) => Stack(
+            children: [
+              AlertOverlay(alerts: alerts, trip: trip, hidden: floating, child: child!),
+              if (!floating) CrashCountdownSheet(countdown: trip.crashCountdown, sos: trip.sos),
+            ],
+          ),
+        ),
       ),
-      home: HomeMapScreen(trip: trip, planner: planner, alerts: alerts, settings: settings),
+      home: HomeMapScreen(
+        trip: trip,
+        planner: planner,
+        alerts: alerts,
+        settings: settings,
+        background: background,
+      ),
     );
   }
 }

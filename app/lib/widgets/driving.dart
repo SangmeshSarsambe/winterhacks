@@ -14,50 +14,38 @@ class StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (look, icon, title, detail) = switch (danger) {
-      final danger? when danger.alert.isHeadsUp => (
-        AlertLook.headsUp,
-        Icons.info_outline,
-        '${danger.hazard.name} on your route',
-        'About ${formatDistance(danger.distanceM)} ahead',
-      ),
-      final danger? => (
-        danger.isCrashZone ? AlertLook.crash : AlertLook.caution,
-        danger.isCrashZone ? Icons.car_crash : Icons.warning_rounded,
-        '${danger.hazard.name} ahead',
-        formatDistance(danger.distanceM),
-      ),
-      null when !connected => (
-        AlertLook.offline,
-        Icons.cloud_off,
-        'No connection',
-        'You will not get warnings until it is back',
-      ),
-      null => (AlertLook.clear, Icons.check_circle_outline, 'All clear', null),
-    };
+    final (look, icon) = _lookOf(danger, connected: connected);
+    final (title, detail) = describeRoad(danger, connected: connected);
     return Material(
       color: look.background,
       elevation: 4,
-      borderRadius: BorderRadius.circular(20),
+      shadowColor: floatingShadow,
+      borderRadius: BorderRadius.circular(cardRadius),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, color: look.foreground, size: 36),
-            const SizedBox(width: 16),
+            Icon(icon, color: look.foreground, size: 34),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: TextStyle(color: look.foreground, fontSize: 22, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      color: look.foreground,
+                      fontSize: 21,
+                      letterSpacing: -0.4,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   if (detail != null)
                     Text(
                       detail,
                       style: TextStyle(
                         color: look.foreground,
+                        fontFeatures: evenDigits,
                         fontSize: danger == null ? 16 : 24,
                         fontWeight: danger == null ? FontWeight.w500 : FontWeight.w700,
                       ),
@@ -66,6 +54,64 @@ class StatusCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+(AlertLook, IconData) _lookOf(DangerAhead? danger, {required bool connected}) => switch (danger) {
+  final danger? when danger.alert.isHeadsUp => (AlertLook.headsUp, Icons.info),
+  final danger? when danger.isCrashZone => (AlertLook.crash, Icons.car_crash),
+  _? => (AlertLook.caution, Icons.warning_rounded),
+  null when !connected => (AlertLook.offline, Icons.cloud_off),
+  null => (AlertLook.clear, Icons.check_circle),
+};
+
+/// The whole interface of the small floating window, which cannot be touched: one line that scales to fit.
+class FloatingStatus extends StatelessWidget {
+  const FloatingStatus({super.key, required this.danger, required this.connected, required this.speedKmh});
+
+  final DangerAhead? danger;
+  final bool connected;
+  final double speedKmh;
+
+  @override
+  Widget build(BuildContext context) {
+    final (look, icon) = _lookOf(danger, connected: connected);
+    final (title, detail) = describeRoad(danger, connected: connected);
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        width: double.infinity,
+        color: look.background,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Icon(icon, color: look.foreground, size: 20),
+                  Text(
+                    title,
+                    style: TextStyle(color: look.foreground, fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              Text(
+                danger == null ? '${speedKmh.round()} km/h' : detail!,
+                style: TextStyle(
+                  color: look.foreground,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: evenDigits,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -85,6 +131,7 @@ class DrivingPanel extends StatelessWidget {
     final type = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: sheetShape),
       builder: (_) => const _ReportSheet(),
     );
     if (type != null) onReport(type);
@@ -95,12 +142,12 @@ class DrivingPanel extends StatelessWidget {
     return Material(
       color: Colors.white,
       elevation: 12,
-      shadowColor: Colors.black54,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      shadowColor: floatingShadow,
+      borderRadius: sheetShape,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -115,11 +162,12 @@ class DrivingPanel extends StatelessWidget {
                           Text(
                             '${trip.speedKmh.round()}',
                             style: const TextStyle(
-                              fontFamily: headingFont,
                               color: MapColors.text,
-                              fontSize: 52,
-                              height: 1.1,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 64,
+                              height: 1,
+                              letterSpacing: -2,
+                              fontFeatures: evenDigits,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const Text('km/h', style: TextStyle(color: MapColors.textMuted, fontSize: 18)),
@@ -134,7 +182,7 @@ class DrivingPanel extends StatelessWidget {
                       children: [
                         PillButton(
                           label: 'Report',
-                          icon: Icons.campaign_outlined,
+                          icon: Icons.campaign,
                           height: 56,
                           onPressed: () => _chooseReport(context),
                         ),
@@ -183,12 +231,15 @@ class _ReportSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          spacing: 14,
+          spacing: 12,
           children: [
-            const Text('What did you see?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+            const Text(
+              'What did you see?',
+              style: TextStyle(fontSize: 24, letterSpacing: -0.6, fontWeight: FontWeight.w700),
+            ),
             for (final (label, icon, type) in const [
               ('Stopped vehicle', Icons.warning_rounded, 'stopped'),
               ('Accident', Icons.car_crash, 'crash'),

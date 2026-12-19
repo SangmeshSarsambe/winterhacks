@@ -8,10 +8,19 @@ import '../theme.dart';
 
 /// Shows alerts as a pop-up over the lower part of the screen, so the map stays visible above it.
 class AlertOverlay extends StatelessWidget {
-  const AlertOverlay({super.key, required this.alerts, required this.trip, required this.child});
+  const AlertOverlay({
+    super.key,
+    required this.alerts,
+    required this.trip,
+    this.hidden = false,
+    required this.child,
+  });
 
   final AlertController alerts;
   final TripController trip;
+
+  /// In the small floating window, which has its own status line.
+  final bool hidden;
   final Widget child;
 
   @override
@@ -33,7 +42,7 @@ class AlertOverlay extends StatelessWidget {
                 position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(animation),
                 child: popup,
               ),
-              child: switch (popupDanger(trip, alerts)) {
+              child: switch (hidden ? null : popupDanger(trip, alerts)) {
                 final danger? => _AlertPopup(
                   key: ValueKey(danger.hazard.hazardId),
                   danger: danger,
@@ -67,11 +76,11 @@ class _AlertPopup extends StatelessWidget {
       child: Material(
         color: look.background,
         elevation: 16,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: sheetShape,
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -94,6 +103,7 @@ class _AlertPopup extends StatelessWidget {
                               style: TextStyle(
                                 color: look.foreground,
                                 fontSize: 28,
+                                letterSpacing: -0.7,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -103,16 +113,22 @@ class _AlertPopup extends StatelessWidget {
                         Text(
                           formatDistance(danger.distanceM),
                           style: TextStyle(
-                            fontFamily: headingFont,
                             color: look.foreground,
-                            fontSize: 64,
-                            height: 1.2,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 76,
+                            height: 1.1,
+                            letterSpacing: -2.5,
+                            fontFeatures: evenDigits,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
                           advice,
-                          style: TextStyle(color: look.foreground, fontSize: 32, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            color: look.foreground,
+                            fontSize: 30,
+                            letterSpacing: -0.7,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ],
                     ),
@@ -122,13 +138,13 @@ class _AlertPopup extends StatelessWidget {
                 FilledButton(
                   onPressed: onClose,
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(64),
+                    minimumSize: const Size.fromHeight(60),
                     backgroundColor: look.foreground,
                     foregroundColor: look == AlertLook.crash ? look.background : Colors.white,
                     textStyle: const TextStyle(
                       fontFamily: 'Inter',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   child: const Text('Got it'),

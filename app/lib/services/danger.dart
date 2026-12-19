@@ -63,5 +63,16 @@ DangerAhead? popupDanger(TripController trip, AlertController alerts) {
   );
 }
 
+/// One line about the road ahead and its detail, the same on screen and in the notification.
+(String, String?) describeRoad(DangerAhead? danger, {required bool connected}) => switch (danger) {
+  final danger? when danger.alert.isHeadsUp => (
+    '${danger.hazard.name} on your route',
+    'About ${formatDistance(danger.distanceM)} ahead',
+  ),
+  final danger? => ('${danger.hazard.name} ahead', formatDistance(danger.distanceM)),
+  null when !connected => ('No connection', 'You will not get warnings until it is back'),
+  null => ('All clear', null),
+};
+
 String formatDistance(double metres) =>
     metres >= 1000 ? '${(metres / 1000).toStringAsFixed(1)} km' : '${(metres / 10).round() * 10} m';

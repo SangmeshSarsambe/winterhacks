@@ -75,6 +75,7 @@ class AppConfig {
   static const repeatAlarmAfter = Duration(seconds: 15);
 
   static const emergencyNumber = '112';
+  static const maxTextScale = 1.25;
 
   /// For a hazard whose place has not arrived yet. Never drawn on the map.
   static const unknownPosition = LatLng(0, 0);
@@ -103,6 +104,13 @@ class AppConfig {
 
   /// Space left above a hazard when the map zooms out to show it, clear of the status bar.
   static const hazardTopMarginPx = 80.0;
+  static const minRoomAheadPx = 60.0;
+
+  /// For the small floating window over other apps.
+  static const floatingZoom = 14.5;
+
+  /// How far two fingers must turn before the map turns, so zooming does not tilt it by accident.
+  static const rotationThresholdDeg = 12.0;
 
   /// How quickly the map catches up with the car each frame, from 0 to 1.
   static const cameraEasing = 0.08;

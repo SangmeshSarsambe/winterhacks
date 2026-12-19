@@ -7,6 +7,7 @@ import 'package:dhundh_kavach/services/location_service.dart';
 
 import 'package:dhundh_kavach/widgets/car_dot.dart';
 import 'package:dhundh_kavach/widgets/hazard_marker.dart';
+import 'package:dhundh_kavach/widgets/switch_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +43,7 @@ void main() {
     );
     expect(layer.markers.single.point, const LatLng(28.2, 77.56));
     expect(find.text('Start trip'), findsOneWidget);
-    expect(find.widgetWithText(SwitchListTile, 'Demo drive'), findsOneWidget);
+    expect(find.widgetWithText(SwitchRow, 'Demo drive'), findsOneWidget);
   });
 
   testWidgets('jumps to a position far away, but not after a small move', (tester) async {
