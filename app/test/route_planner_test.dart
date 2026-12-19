@@ -39,6 +39,14 @@ void main() {
     expect(found, ['on', 'corner']);
   });
 
+  test('ignores hazards on the opposite side of the road', () {
+    // The route goes due south here.
+    Hazard going(double heading) =>
+        Hazard(hazardId: '$heading', position: const LatLng(28.15, 77.5602), heading: heading);
+    final found = hazardsOnRoute(route.points, [going(0), going(175), going(350), going(200)]);
+    expect(found.map((hazard) => hazard.heading), [175, 200]);
+  });
+
   test('keeps only the latest route, and explains a failure', () async {
     final api = FakeRouteApi();
     final planner = RoutePlanner(api: api)..begin();
@@ -102,7 +110,7 @@ void main() {
         expect(find.text('Dropped pin'), findsOneWidget);
         expect(find.textContaining('18 min', findRichText: true), findsOneWidget);
         expect(find.textContaining('(21.1 km)', findRichText: true), findsOneWidget);
-        expect(find.text('1 crash reported on this route'), findsOneWidget);
+        expect(find.text('1 crash or stopped vehicle on this route'), findsOneWidget);
         expect(find.text('Fog 8.0 km into the route, visibility 120 m'), findsOneWidget);
         expect(find.text('Weather by Open-Meteo.com'), findsOneWidget);
         expect(find.byType(PolylineLayer), findsOneWidget);
@@ -118,9 +126,7 @@ void main() {
           expect(trip.notice, startsWith('Could not save your route.'));
         } else {
           expect(trip.routeId, 't_test');
-          await tester.tap(find.text('Map')); // the trip opens in drive mode
-          await tester.pump();
-          expect(find.text('Following your route'), findsOneWidget);
+          expect(find.byType(PolylineLayer), findsOneWidget, reason: 'the map stays open with the route');
           expect(payload, {'vehicleId': 'v_test', 'routeId': 't_test'});
         }
 
@@ -178,6 +184,6 @@ void main() {
     expect(api.routed.single, (const LatLng(28.15, 77.56), const LatLng(28.57, 77.33)));
     expect(find.text('Noida Sector 18'), findsOneWidget, reason: 'shown in the search bar');
     expect(find.text('From Jewar Toll Plaza'), findsOneWidget);
-    expect(find.byType(CircleLayer), findsOneWidget, reason: 'marks the start');
+    expect(find.byType(CircleLayer), findsNWidgets(2), reason: 'danger zones, and the start');
   });
 }

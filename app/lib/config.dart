@@ -1,3 +1,5 @@
+import 'package:latlong2/latlong.dart';
+
 /// App settings. Tunable values live here, not in widgets.
 class AppConfig {
   /// Set with --dart-define=SERVER_URL=...
@@ -49,23 +51,38 @@ class AppConfig {
   static const demoShakeJolts = 3;
   static const demoShakeWindow = Duration(seconds: 2);
 
-  // Drive mode shows a warned hazard while it is this close and roughly ahead.
+  // A trip shows a warned hazard while it is this close and roughly ahead.
   static const dangerShownWithinM = 2500.0;
   static const aheadAngleDeg = 90.0;
 
-  /// A hazard this close to a planned route is on it.
+  /// A hazard this close to a planned route is on it, unless it is on the opposite side of the road.
   static const onRouteM = 50.0;
+  static const oppositeWayDeg = 90.0;
 
   static const noticeDuration = Duration(seconds: 8);
 
   static const alertDuration = Duration(seconds: 10);
   static const alertVibrationPattern = [0, 600, 200, 600, 200, 600]; // wait, buzz, ... in ms
-  static const voiceLanguage = 'en-IN';
+
+  /// Alerts cover at most this much of the screen, so the map stays visible.
+  static const popupMaxHeight = 0.5;
+
+  /// The circle drawn around a hazard. The same distance as the server's urgent alert.
+  static const dangerZoneM = 1500.0;
+
+  // Inside that distance, repeat the alarm for a driver who is still fast.
+  static const slowEnoughKmh = 50.0;
+  static const repeatAlarmAfter = Duration(seconds: 15);
+
+  static const emergencyNumber = '112';
+
+  /// For a hazard whose place has not arrived yet. Never drawn on the map.
+  static const unknownPosition = LatLng(0, 0);
 
   // Place search
   static const placeSearchMinLength = 3;
   static const placeSearchDelay = Duration(milliseconds: 350); // wait for a pause in typing
-  static const bannerSlideDuration = Duration(milliseconds: 350);
+  static const popupSlideDuration = Duration(milliseconds: 350);
 
   // The voice starts when the sound ends.
   static const reminderSoundLength = Duration(milliseconds: 600);

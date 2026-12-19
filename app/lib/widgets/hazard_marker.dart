@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
-/// A warning sign with a pulsing ring, marking a crash on the map.
+import '../models/hazard.dart';
+import '../theme.dart';
+
+/// Marks a hazard on the map with a pulsing ring: red for a confirmed crash, yellow "!" otherwise.
 class HazardMarker extends StatefulWidget {
-  const HazardMarker({super.key});
+  const HazardMarker({super.key, required this.hazard});
 
   static const size = 96.0;
+
+  final Hazard hazard;
 
   @override
   State<HazardMarker> createState() => _HazardMarkerState();
@@ -22,7 +27,7 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    const red = Color(0xFFC40000);
+    final look = widget.hazard.isConfirmedCrash ? AlertLook.crash : AlertLook.caution;
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -30,9 +35,9 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
           opacity: Tween(begin: 0.6, end: 0.0).animate(_pulse),
           child: ScaleTransition(
             scale: Tween(begin: 0.4, end: 1.0).animate(_pulse),
-            child: const DecoratedBox(
-              decoration: BoxDecoration(color: red, shape: BoxShape.circle),
-              child: SizedBox.expand(),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: look.background, shape: BoxShape.circle),
+              child: const SizedBox.expand(),
             ),
           ),
         ),
@@ -40,11 +45,16 @@ class _HazardMarkerState extends State<HazardMarker> with SingleTickerProviderSt
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: red,
+            color: look.background,
             shape: BoxShape.circle,
             border: Border.all(color: Colors.white, width: 3),
           ),
-          child: const Icon(Icons.car_crash, color: Colors.white, size: 22, semanticLabel: 'Accident'),
+          child: Icon(
+            widget.hazard.isConfirmedCrash ? Icons.car_crash : Icons.priority_high,
+            color: look.foreground,
+            size: 24,
+            semanticLabel: widget.hazard.name,
+          ),
         ),
       ],
     );

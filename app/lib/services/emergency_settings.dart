@@ -27,11 +27,15 @@ class EmergencySettings extends ChangeNotifier {
   String name = '';
   List<String> contacts = [];
 
+  /// Speaks alerts in Hindi instead of English.
+  bool hindiVoice = false;
+
   bool get isComplete => name.isNotEmpty && contacts.isNotEmpty;
 
   Future<void> load() async {
     name = await _store.read('name') ?? '';
     contacts = parseContacts(await _store.read('emergencyContacts') ?? '');
+    hindiVoice = await _store.read('voice') == 'hi';
     notifyListeners();
   }
 
@@ -41,6 +45,12 @@ class EmergencySettings extends ChangeNotifier {
     await _store.write('name', this.name);
     await _store.write('emergencyContacts', contacts.join('\n'));
     notifyListeners();
+  }
+
+  Future<void> setHindiVoice(bool enabled) async {
+    hindiVoice = enabled;
+    notifyListeners();
+    await _store.write('voice', enabled ? 'hi' : 'en');
   }
 
   /// Email addresses separated by commas, spaces or new lines.

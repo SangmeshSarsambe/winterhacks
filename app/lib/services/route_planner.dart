@@ -79,26 +79,38 @@ class RoutePlanner extends ChangeNotifier {
   }
 }
 
-/// The hazards within [AppConfig.onRouteM] of the route.
+/// The hazards within [AppConfig.onRouteM] of the route, on the driver's side of the road.
 List<Hazard> hazardsOnRoute(List<LatLng> route, Iterable<Hazard> hazards) => [
   for (final hazard in hazards)
-    if (_distanceToLineM(hazard.position, route) <= AppConfig.onRouteM) hazard,
+    if (_isOnRoute(hazard, route)) hazard,
 ];
 
-double _distanceToLineM(LatLng point, List<LatLng> line) {
+bool _isOnRoute(Hazard hazard, List<LatLng> route) {
+  final (distanceM, headingDeg) = _nearestOnLine(hazard.position, route);
+  if (distanceM > AppConfig.onRouteM) return false;
+  final heading = hazard.heading;
+  return heading == null || ((heading - headingDeg + 540) % 360 - 180).abs() < AppConfig.oppositeWayDeg;
+}
+
+/// How far [point] is from the line, and which way the line goes there.
+(double, double) _nearestOnLine(LatLng point, List<LatLng> line) {
   // Flat metres around the point are accurate enough at these distances.
   const metresPerDegree = 111320.0;
   final xScale = metresPerDegree * cos(point.latitude * pi / 180);
   (double, double) flat(LatLng p) =>
       ((p.longitude - point.longitude) * xScale, (p.latitude - point.latitude) * metresPerDegree);
   var nearest = double.infinity;
+  var headingDeg = 0.0;
   for (var i = 0; i < line.length - 1; i++) {
     final (ax, ay) = flat(line[i]);
     final (bx, by) = flat(line[i + 1]);
     final (dx, dy) = (bx - ax, by - ay);
     final lengthSquared = dx * dx + dy * dy;
     final t = lengthSquared == 0 ? 0.0 : ((-ax * dx - ay * dy) / lengthSquared).clamp(0.0, 1.0);
-    nearest = min(nearest, sqrt(pow(ax + t * dx, 2) + pow(ay + t * dy, 2)));
+    final distanceM = sqrt(pow(ax + t * dx, 2) + pow(ay + t * dy, 2));
+    if (distanceM >= nearest) continue;
+    nearest = distanceM;
+    headingDeg = atan2(dx, dy) * 180 / pi;
   }
-  return nearest;
+  return (nearest, headingDeg);
 }

@@ -25,6 +25,20 @@ class MapColors {
   static const line = Color(0xFFDADCE0);
 }
 
+/// Alert colours mean the same everywhere: pop-up, status card and map.
+enum AlertLook {
+  crash(Color(0xFFC40000), Colors.white),
+  caution(Color(0xFFF2B705), Colors.black),
+  headsUp(AppColors.blue, Colors.white),
+  clear(Color(0xFF14803A), Colors.white),
+  offline(AppColors.slate, Colors.white);
+
+  const AlertLook(this.background, this.foreground);
+
+  final Color background;
+  final Color foreground;
+}
+
 /// For titles. Everything else uses Inter.
 const headingFont = 'Unbounded';
 

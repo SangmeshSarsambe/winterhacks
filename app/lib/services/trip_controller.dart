@@ -36,6 +36,7 @@ class TripController extends ChangeNotifier {
   /// Sends the SOS when the countdown runs out. Optional in tests.
   final SosService? sos;
   bool _sosSent = false;
+  bool _askingIfOk = false;
 
   Position? position;
   String? error;
@@ -65,11 +66,13 @@ class TripController extends ChangeNotifier {
   /// The direction of travel, kept from when the car last moved.
   double get heading => _heading;
 
-  /// Moving fast enough for the heading to mean something.
-  bool get isMoving => switch (position) {
-    final at? => _speedKmh(at) >= AppConfig.minHeadingSpeedKmh,
-    null => false,
+  double get speedKmh => switch (position) {
+    final at? => _speedKmh(at),
+    null => 0,
   };
+
+  /// Moving fast enough for the heading to mean something.
+  bool get isMoving => speedKmh >= AppConfig.minHeadingSpeedKmh;
 
   Future<void> watchPosition() async {
     error = null;
@@ -197,6 +200,7 @@ class TripController extends ChangeNotifier {
       notice = null;
       notifyListeners();
     });
+    notifyListeners();
   }
 
   void _onError(Object problem) {
@@ -206,6 +210,11 @@ class TripController extends ChangeNotifier {
 
   void _onCountdown() {
     final secondsLeft = crashCountdown.secondsLeft;
+    // Cars behind are then told about a stopped vehicle, not a crash.
+    if (_askingIfOk && secondsLeft == null) {
+      socketService.sendWhenConnected('event:driverOk', {'vehicleId': vehicleId});
+    }
+    _askingIfOk = secondsLeft != null;
     if (secondsLeft == AppConfig.crashCountdownSeconds) {
       _sosSent = false;
       sos?.reset();

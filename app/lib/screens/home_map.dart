@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -8,13 +9,15 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../models/route_weather.dart';
 import '../services/alert_controller.dart';
+import '../services/danger.dart';
 import '../services/emergency_settings.dart';
 import '../services/route_planner.dart';
 import '../services/trip_controller.dart';
 import '../theme.dart';
 import '../widgets/car_dot.dart';
+import '../widgets/driving.dart';
 import '../widgets/hazard_marker.dart';
-import 'drive_mode.dart';
+import '../widgets/pill_button.dart';
 import 'place_search.dart';
 import 'settings.dart';
 
@@ -41,9 +44,6 @@ class HomeMapScreen extends StatefulWidget {
 class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProviderStateMixin {
   final _mapController = MapController();
   bool _mapReady = false;
-
-  /// Drive mode opens when a trip starts. The driver can switch to the map and back.
-  bool _driveMode = false;
 
   /// Off once the driver drags the map, until they press the centre button.
   bool _following = true;
@@ -77,12 +77,10 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   void _onTripChanged() {
     final trip = widget.trip;
     if (trip.tripActive && !_ticker.isActive) {
-      _driveMode = true;
       _following = true;
       _now = _slideStart = Duration.zero;
       _ticker.start();
     } else if (!trip.tripActive && _ticker.isActive) {
-      _driveMode = false;
       widget.planner.cancel();
       _ticker.stop();
       _carPosition.value = _slideTo;
@@ -170,6 +168,26 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     }
   }
 
+  /// Reports what the driver saw, where they are now. [type] is `stopped` or `crash`.
+  Future<void> _report(String type) async {
+    final trip = widget.trip;
+    final at = trip.position;
+    final api = widget.alerts.hazardApi;
+    if (at == null || api == null) return;
+    try {
+      await api.report(
+        vehicleId: trip.vehicleId,
+        type: type,
+        at: LatLng(at.latitude, at.longitude),
+        heading: trip.heading,
+      );
+      trip.showNotice('Reported. Cars behind you are being warned.');
+    } catch (problem) {
+      debugPrint('Report failed: $problem');
+      trip.showNotice('Could not send the report. Check your connection.');
+    }
+  }
+
   void _onFrame(Duration elapsed) {
     _now = elapsed;
     final from = _slideFrom;
@@ -187,9 +205,12 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
     var center = car;
     var zoom = AppConfig.mapZoom;
     if (widget.alerts.currentHazard case final hazard?) {
+      // The pop-up covers the lower part of the screen, including some of the map.
+      final screenHeight = MediaQuery.sizeOf(context).height;
+      final covered = screenHeight * AppConfig.popupMaxHeight - (screenHeight - camera.nonRotatedSize.height);
       final fitted = CameraFit.bounds(
         bounds: LatLngBounds.fromPoints([car, hazard.position]),
-        padding: const EdgeInsets.fromLTRB(60, 140, 60, 60), // clear of the alert banner
+        padding: EdgeInsets.fromLTRB(60, 80, 60, 40 + max(0, covered)),
         maxZoom: AppConfig.mapZoom,
       ).fit(camera);
       center = fitted.center;
@@ -211,13 +232,16 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       LatLng(lerpDouble(a.latitude, b.latitude, t)!, lerpDouble(a.longitude, b.longitude, t)!);
 
   void _centreOnCar(LatLng position) {
-    _following = true;
+    setState(() => _following = true);
     if (!_ticker.isActive) _mapController.move(position, AppConfig.mapZoom);
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(listenable: widget.trip, builder: (context, _) => _buildScreen(widget.trip));
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.trip, widget.alerts]),
+      builder: (context, _) => _buildScreen(widget.trip),
+    );
   }
 
   Widget _buildScreen(TripController trip) {
@@ -226,22 +250,20 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
       null => null,
     };
     final showMap = position != null && trip.error == null;
-    if (!showMap || _driveMode) _mapReady = false;
-    if (_driveMode && trip.tripActive) {
-      return DriveModeScreen(
-        trip: trip,
-        alerts: widget.alerts,
-        onShowMap: () => setState(() => _driveMode = false),
-      );
-    }
+    if (!showMap) _mapReady = false;
     final planner = widget.planner;
     return Scaffold(
       backgroundColor: Colors.white,
       body: Stack(
+        fit: StackFit.expand, // the map keeps its size when nothing floats over it
         children: [
           Positioned.fill(
             child: switch ((trip.error, position)) {
-              (final error?, _) => _LocationError(message: error, onRetry: trip.watchPosition),
+              (final error?, _) => _LocationError(
+                message: error,
+                onRetry: trip.watchPosition,
+                onDemoDrive: () => trip.setDemoDrive(true),
+              ),
               (_, final position?) => _buildMap(position),
               _ => const Center(child: Text('Finding your location…')),
             },
@@ -252,33 +274,40 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _SearchBar(
-                    planning: planner.planning && !trip.tripActive,
-                    onRoute: trip.tripActive && trip.routeId != null,
-                    destination: switch ((planner.destinationName, planner.destination)) {
-                      (final name?, _) => name,
-                      (null, _?) => 'Dropped pin',
-                      _ => null,
-                    },
-                    enabled: showMap && !trip.tripActive,
-                    onTap: _openSearch,
-                    onClose: planner.cancel,
-                    onSettings: switch (widget.settings) {
-                      final settings? => () => Navigator.of(
-                        context,
-                      ).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(settings: settings))),
-                      null => null,
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _StatusChip(trip: trip),
+                  if (!trip.tripActive)
+                    _SearchBar(
+                      planning: planner.planning,
+                      destination: switch ((planner.destinationName, planner.destination)) {
+                        (final name?, _) => name,
+                        (null, _?) => 'Dropped pin',
+                        _ => null,
+                      },
+                      enabled: showMap,
+                      onTap: _openSearch,
+                      onClose: planner.cancel,
+                      onSettings: switch (widget.settings) {
+                        final settings? => () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SettingsScreen(settings: settings, trip: trip),
+                          ),
+                        ),
+                        null => null,
+                      },
+                    )
+                  else if (popupDanger(trip, widget.alerts) == null) // else the pop-up says it
+                    StatusCard(danger: nearestDangerAhead(trip, widget.alerts), connected: trip.connected),
+                  if (!trip.tripActive || trip.notice != null) ...[
+                    const SizedBox(height: 10),
+                    _StatusChip(trip: trip),
+                  ],
                 ],
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton: showMap
+      // While driving it shows only after the driver moved the map.
+      floatingActionButton: showMap && !(trip.tripActive && _following)
           ? FloatingActionButton.small(
               tooltip: 'Centre on my position',
               elevation: 3,
@@ -287,15 +316,15 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
               child: const Icon(Icons.my_location),
             )
           : null,
-      bottomNavigationBar: _TripSheet(
-        trip: trip,
-        planner: planner,
-        alerts: widget.alerts,
-        canStart: showMap,
-        onStartTrip: _startTrip,
-        onShowDriveMode: () => setState(() => _driveMode = true),
-        onSearch: _openSearch,
-      ),
+      bottomNavigationBar: trip.tripActive
+          ? DrivingPanel(trip: trip, onReport: _report)
+          : _TripSheet(
+              planner: planner,
+              alerts: widget.alerts,
+              canStart: showMap,
+              onStartTrip: _startTrip,
+              onSearch: _openSearch,
+            ),
     );
   }
 
@@ -310,11 +339,20 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
         onMapReady: _onMapReady,
         onTap: (_, point) => _onMapTap(point),
         onPositionChanged: (_, hasGesture) {
-          if (hasGesture) _following = false;
+          if (hasGesture && _following) setState(() => _following = false);
         },
       ),
       children: [
         TileLayer(urlTemplate: AppConfig.tileUrl, userAgentPackageName: AppConfig.userAgent),
+        CircleLayer(
+          circles: [
+            for (final hazard in widget.alerts.hazards.values)
+              _dangerZone(
+                hazard.position,
+                (hazard.isConfirmedCrash ? AlertLook.crash : AlertLook.caution).background,
+              ),
+          ],
+        ),
         if (widget.planner.route case final route?)
           PolylineLayer(
             polylines: [
@@ -351,20 +389,17 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
               ),
             ],
           ),
-        ListenableBuilder(
-          listenable: widget.alerts,
-          builder: (context, _) => MarkerLayer(
-            markers: [
-              for (final hazard in widget.alerts.hazards.values)
-                Marker(
-                  key: ValueKey(hazard.hazardId),
-                  point: hazard.position,
-                  width: HazardMarker.size,
-                  height: HazardMarker.size,
-                  child: const HazardMarker(),
-                ),
-            ],
-          ),
+        MarkerLayer(
+          markers: [
+            for (final hazard in widget.alerts.hazards.values)
+              Marker(
+                key: ValueKey(hazard.hazardId),
+                point: hazard.position,
+                width: HazardMarker.size,
+                height: HazardMarker.size,
+                child: HazardMarker(hazard: hazard),
+              ),
+          ],
         ),
         ValueListenableBuilder(
           valueListenable: _carPosition,
@@ -388,11 +423,21 @@ class _HomeMapScreenState extends State<HomeMapScreen> with SingleTickerProvider
   }
 }
 
+CircleMarker _dangerZone(LatLng centre, Color colour) => CircleMarker(
+  point: centre,
+  radius: AppConfig.dangerZoneM,
+  useRadiusInMeter: true,
+  color: colour.withValues(alpha: 0.14),
+  borderColor: colour.withValues(alpha: 0.7),
+  borderStrokeWidth: 2,
+);
+
 class _LocationError extends StatelessWidget {
-  const _LocationError({required this.message, required this.onRetry});
+  const _LocationError({required this.message, required this.onRetry, required this.onDemoDrive});
 
   final String message;
   final VoidCallback onRetry;
+  final VoidCallback onDemoDrive;
 
   @override
   Widget build(BuildContext context) {
@@ -405,6 +450,8 @@ class _LocationError extends StatelessWidget {
             Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: 16),
             FilledButton(onPressed: onRetry, child: const Text('Try again')),
+            const SizedBox(height: 8),
+            TextButton(onPressed: onDemoDrive, child: const Text('Try a demo drive instead')),
           ],
         ),
       ),
@@ -412,11 +459,10 @@ class _LocationError extends StatelessWidget {
   }
 }
 
-/// The floating search pill at the top. Destinations are chosen on the map.
+/// The floating search pill at the top, before a trip.
 class _SearchBar extends StatelessWidget {
   const _SearchBar({
     required this.planning,
-    required this.onRoute,
     required this.destination,
     required this.enabled,
     required this.onTap,
@@ -425,7 +471,6 @@ class _SearchBar extends StatelessWidget {
   });
 
   final bool planning;
-  final bool onRoute;
   final String? destination;
   final bool enabled;
   final VoidCallback onTap;
@@ -447,20 +492,13 @@ class _SearchBar extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 16),
-              const Icon(Icons.shield_outlined, color: MapColors.blue),
+              const Icon(Icons.search, color: MapColors.blue),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  switch ((planning, onRoute)) {
-                    (true, _) => destination ?? 'Tap the map to set your destination',
-                    (_, true) => 'Following your route',
-                    _ => 'Where to?',
-                  },
+                  planning ? destination ?? 'Tap the map to set your destination' : 'Where to?',
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    color: planning || onRoute ? MapColors.text : MapColors.textMuted,
-                  ),
+                  style: TextStyle(fontSize: 17, color: planning ? MapColors.text : MapColors.textMuted),
                 ),
               ),
               if (planning)
@@ -489,9 +527,9 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final text =
         trip.notice ??
-        switch ((trip.connected, trip.tripActive)) {
+        switch ((trip.connected, trip.demoDrive)) {
           (false, _) => 'Connecting to the server…',
-          (true, true) => 'Trip active',
+          (true, true) => 'Demo drive',
           (true, false) => 'Live',
         };
     return Material(
@@ -516,29 +554,25 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
-/// The white sheet at the bottom, like a maps app: route details and the main actions.
+/// The white sheet at the bottom before a trip, like a maps app: route details and the main actions.
 class _TripSheet extends StatelessWidget {
   const _TripSheet({
-    required this.trip,
     required this.planner,
     required this.alerts,
     required this.canStart,
     required this.onStartTrip,
-    required this.onShowDriveMode,
     required this.onSearch,
   });
 
-  final TripController trip;
   final RoutePlanner planner;
   final AlertController alerts;
   final bool canStart;
   final VoidCallback onStartTrip;
-  final VoidCallback onShowDriveMode;
   final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
-    final planning = planner.planning && !trip.tripActive;
+    final planning = planner.planning;
     return Material(
       color: Colors.white,
       elevation: 12,
@@ -560,119 +594,42 @@ class _TripSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              if (planning) _RouteSummary(planner: planner, alerts: alerts),
-              if (trip.tripActive)
+              if (planning)
+                _RouteSummary(planner: planner, alerts: alerts)
+              else
                 const Text(
-                  'You will be warned about crashes ahead.',
+                  'Get warned about crashes ahead, with or without a route.',
                   style: TextStyle(fontSize: 16, color: MapColors.textMuted),
                 ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Demo drive'),
-                subtitle: const Text('Pretend to drive on the demo road'),
-                value: trip.demoDrive,
-                onChanged: trip.tripActive ? null : trip.setDemoDrive,
-              ),
-              if (trip.demoDrive && trip.tripActive) ...[
-                Row(
-                  spacing: 12,
-                  children: [
-                    for (final (label, action) in [
-                      if (trip.demoBraking)
-                        ('Drive on', trip.demoDriveOn)
-                      else ...[
-                        ('Brake hard', trip.demoBrake),
-                        ('Crash', trip.demoCrash),
-                      ],
-                    ])
-                      Expanded(
-                        child: _PillButton(label: label, danger: label == 'Crash', onPressed: action),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-              ],
+              const SizedBox(height: 14),
               Row(
                 spacing: 12,
                 children: [
-                  if (trip.tripActive) ...[
-                    Expanded(
-                      child: _PillButton(label: 'Drive mode', icon: Icons.speed, onPressed: onShowDriveMode),
+                  Expanded(
+                    child: planning
+                        ? PillButton(label: 'Cancel', height: 56, onPressed: planner.cancel)
+                        : PillButton(
+                            label: 'Directions',
+                            icon: Icons.directions,
+                            height: 56,
+                            onPressed: canStart ? onSearch : null,
+                          ),
+                  ),
+                  Expanded(
+                    child: PillButton(
+                      label: planning ? 'Start' : 'Start trip',
+                      icon: Icons.navigation,
+                      filled: true,
+                      height: 56,
+                      onPressed: canStart && (!planning || planner.route != null) ? onStartTrip : null,
                     ),
-                    Expanded(
-                      child: _PillButton(label: 'End trip', danger: true, onPressed: trip.endTrip),
-                    ),
-                  ] else ...[
-                    Expanded(
-                      child: planning
-                          ? _PillButton(label: 'Cancel', onPressed: planner.cancel)
-                          : _PillButton(
-                              label: 'Directions',
-                              icon: Icons.directions,
-                              onPressed: canStart ? onSearch : null,
-                            ),
-                    ),
-                    Expanded(
-                      child: _PillButton(
-                        label: planning ? 'Start' : 'Start trip',
-                        icon: Icons.navigation,
-                        filled: true,
-                        onPressed: canStart && (!planning || planner.route != null) ? onStartTrip : null,
-                      ),
-                    ),
-                  ],
+                  ),
                 ],
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PillButton extends StatelessWidget {
-  const _PillButton({
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.filled = false,
-    this.danger = false,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-  final IconData? icon;
-  final bool filled;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    const shape = StadiumBorder();
-    const size = Size.fromHeight(52);
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-      ],
-    );
-    if (filled) {
-      return FilledButton(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(backgroundColor: MapColors.blue, shape: shape, minimumSize: size),
-        child: child,
-      );
-    }
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        shape: shape,
-        minimumSize: size,
-        foregroundColor: danger ? MapColors.danger : MapColors.blue,
-        side: const BorderSide(color: MapColors.line),
-      ),
-      child: child,
     );
   }
 }
@@ -693,7 +650,7 @@ class _RouteSummary extends StatelessWidget {
       if (text == null) return const SizedBox.shrink();
       return Text(text, style: const TextStyle(fontSize: 17, color: MapColors.textMuted));
     }
-    final crashes = hazardsOnRoute(route.points, alerts.hazards.values).length;
+    final warnings = hazardsOnRoute(route.points, alerts.hazards.values).length;
     final minutes = (route.durationS / 60).round();
     final time = minutes >= 60 ? '${minutes ~/ 60} h ${minutes % 60} min' : '$minutes min';
     return Column(
@@ -724,15 +681,15 @@ class _RouteSummary extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          switch (crashes) {
-            0 => 'No crashes reported on this route',
-            1 => '1 crash reported on this route',
-            _ => '$crashes crashes reported on this route',
+          switch (warnings) {
+            0 => 'No crashes or stopped vehicles on this route',
+            1 => '1 crash or stopped vehicle on this route',
+            _ => '$warnings crashes or stopped vehicles on this route',
           },
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w500,
-            color: crashes == 0 ? MapColors.textMuted : MapColors.danger,
+            color: warnings == 0 ? MapColors.textMuted : MapColors.danger,
           ),
         ),
         if (route.weather?.summarize() case final weather?) ...[

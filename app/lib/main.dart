@@ -12,6 +12,7 @@ import 'services/route_api.dart';
 import 'services/route_planner.dart';
 import 'services/location_service.dart';
 import 'services/sensor_service.dart';
+import 'services/slow_down_reminder.dart';
 import 'services/socket_service.dart';
 import 'services/sos_service.dart';
 import 'services/trip_controller.dart';
@@ -22,10 +23,10 @@ import 'widgets/alert_overlay.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final socketService = SocketService()..connect(AppConfig.serverUrl);
-  final announcer = Announcer();
   final vehicleId = await loadVehicleId();
   final settings = EmergencySettings();
   await settings.load();
+  final announcer = Announcer(settings);
   final trip = TripController(
     vehicleId: vehicleId,
     locationService: LocationService(),
@@ -34,16 +35,18 @@ Future<void> main() async {
     crashCountdown: CrashCountdown(announcer: announcer),
     sos: SosService(api: SosApi(AppConfig.serverUrl), settings: settings, vehicleId: vehicleId),
   );
+  final alerts = AlertController(
+    socketService: socketService,
+    announcer: announcer,
+    hazardApi: HazardApi(AppConfig.serverUrl),
+  );
+  SlowDownReminder(trip: trip, alerts: alerts);
   runApp(
     DhundhKavachApp(
       trip: trip,
       settings: settings,
       planner: RoutePlanner(api: RouteApi(AppConfig.serverUrl)),
-      alerts: AlertController(
-        socketService: socketService,
-        announcer: announcer,
-        hazardApi: HazardApi(AppConfig.serverUrl),
-      ),
+      alerts: alerts,
     ),
   );
   // Android can only show the permission prompt once the app is on screen.
@@ -73,8 +76,8 @@ class DhundhKavachApp extends StatelessWidget {
       theme: buildTheme(),
       builder: (context, child) => Stack(
         children: [
-          AlertOverlay(alerts: alerts, child: child!),
-          CrashCountdownScreen(countdown: trip.crashCountdown, sos: trip.sos),
+          AlertOverlay(alerts: alerts, trip: trip, child: child!),
+          CrashCountdownSheet(countdown: trip.crashCountdown, sos: trip.sos),
         ],
       ),
       home: HomeMapScreen(trip: trip, planner: planner, alerts: alerts, settings: settings),

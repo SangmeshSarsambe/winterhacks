@@ -96,6 +96,7 @@ void main() {
     trip.crashCountdown.cancel();
     await tester.pump(const Duration(seconds: 20));
     expect(trip.crashCountdown.secondsLeft, isNull);
+    expect(sentEvents().where((event) => event == 'event:driverOk'), hasLength(1));
     trip.endTrip();
   });
 

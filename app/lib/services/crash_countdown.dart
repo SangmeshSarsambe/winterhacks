@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config.dart';
 import 'announcer.dart';
+import 'phrases.dart';
 
 /// The "Are you OK?" countdown after a crash.
 class CrashCountdown extends ChangeNotifier {
@@ -26,7 +27,7 @@ class CrashCountdown extends ChangeNotifier {
       notifyListeners();
     });
     notifyListeners();
-    announcer.announce('Crash detected. Are you OK?', urgent: true);
+    announcer.announce(crashCheckPhrase, urgent: true);
   }
 
   void cancel() {

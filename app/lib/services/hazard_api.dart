@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/hazard.dart';
 
@@ -14,4 +15,15 @@ class HazardApi {
     final hazards = response.data!['hazards'] as List;
     return [for (final hazard in hazards) Hazard.fromJson(hazard as Map<String, dynamic>)];
   }
+
+  /// Reports something the driver saw. [type] is `stopped` or `crash`.
+  Future<void> report({
+    required String vehicleId,
+    required String type,
+    required LatLng at,
+    required double heading,
+  }) => _dio.post<void>(
+    '/api/reports',
+    data: {'vehicleId': vehicleId, 'type': type, 'lat': at.latitude, 'lng': at.longitude, 'heading': heading},
+  );
 }

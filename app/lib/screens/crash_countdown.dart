@@ -1,15 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config.dart';
 import '../services/crash_countdown.dart';
 import '../services/sos_service.dart';
 import '../theme.dart';
 
-/// Covers the app after a crash until the driver says they are OK.
-class CrashCountdownScreen extends StatelessWidget {
-  const CrashCountdownScreen({super.key, required this.countdown, this.sos});
+/// Opens the phone's dialler with the emergency number ready. The driver still presses call.
+Future<void> dialEmergencyNumber() => launchUrl(Uri(scheme: 'tel', path: AppConfig.emergencyNumber));
+
+/// After a crash, asks the driver if they are OK, over the lower part of the screen.
+class CrashCountdownSheet extends StatelessWidget {
+  const CrashCountdownSheet({
+    super.key,
+    required this.countdown,
+    this.sos,
+    this.onCallForHelp = dialEmergencyNumber,
+  });
 
   final CrashCountdown countdown;
   final SosService? sos;
+  final VoidCallback onCallForHelp;
 
   static const _sosMessages = {
     SosStatus.idle: '',
@@ -21,83 +32,106 @@ class CrashCountdownScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([countdown, ?sos]),
-      builder: (context, _) => switch (countdown.secondsLeft) {
-        null => const SizedBox.shrink(),
-        final seconds => _buildScreen(seconds),
-      },
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([countdown, ?sos]),
+        builder: (context, _) => switch (countdown.secondsLeft) {
+          null => const SizedBox.shrink(),
+          final seconds => _buildSheet(context, seconds),
+        },
+      ),
     );
   }
 
-  Widget _buildScreen(int seconds) {
+  Widget _buildSheet(BuildContext context, int seconds) {
     const white = Colors.white;
-    return Positioned.fill(
+    const buttonText = TextStyle(fontFamily: 'Inter', fontSize: 28, fontWeight: FontWeight.w700);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: 600,
+        maxHeight: MediaQuery.sizeOf(context).height * AppConfig.popupMaxHeight,
+      ),
       child: Material(
         color: AppColors.navy,
+        elevation: 24,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         child: SafeArea(
+          top: false,
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
+                Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Column(
-                      children: [
-                        const Text(
-                          'Are you OK?',
-                          style: TextStyle(
-                            fontFamily: headingFont,
-                            color: white,
-                            fontSize: 44,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        if (seconds > 0)
-                          Text(
-                            '$seconds',
-                            style: const TextStyle(
-                              fontFamily: headingFont,
-                              color: white,
-                              fontSize: 150,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          )
-                        else
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: SizedBox(
+                      width: 340,
+                      child: Column(
+                        children: [
+                          const FittedBox(
                             child: Text(
-                              [
-                                _sosMessages[sos?.status ?? SosStatus.idle]!,
-                                'If you need help, call 112.',
-                              ].where((line) => line.isNotEmpty).join('\n'),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: white, fontSize: 28),
+                              'Are you OK?',
+                              style: TextStyle(
+                                fontFamily: headingFont,
+                                color: white,
+                                fontSize: 34,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        const Text(
-                          'Cars behind you are being warned.',
-                          style: TextStyle(color: white, fontSize: 20),
-                        ),
-                      ],
+                          if (seconds > 0)
+                            Text(
+                              '$seconds',
+                              style: const TextStyle(
+                                fontFamily: headingFont,
+                                color: white,
+                                fontSize: 72,
+                                height: 1.3,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Text(
+                                _sosMessages[sos?.status ?? SosStatus.idle]!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: white, fontSize: 24),
+                              ),
+                            ),
+                          const Text(
+                            'Cars behind you are being warned.',
+                            style: TextStyle(color: white, fontSize: 18),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 FilledButton(
                   onPressed: countdown.cancel,
                   style: FilledButton.styleFrom(
                     backgroundColor: white,
                     foregroundColor: Colors.black,
-                    minimumSize: const Size.fromHeight(120),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 36,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    minimumSize: const Size.fromHeight(80),
+                    textStyle: buttonText,
                   ),
                   child: const Text("I'm OK"),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: onCallForHelp,
+                  icon: const Icon(Icons.call, size: 28),
+                  label: const Text('Call ${AppConfig.emergencyNumber}'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AlertLook.crash.background,
+                    foregroundColor: white,
+                    minimumSize: const Size.fromHeight(60),
+                    textStyle: buttonText.copyWith(fontSize: 24),
+                  ),
                 ),
               ],
             ),

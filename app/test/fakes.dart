@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dhundh_kavach/models/hazard.dart';
 import 'package:dhundh_kavach/services/announcer.dart';
 import 'package:dhundh_kavach/services/hazard_api.dart';
+import 'package:dhundh_kavach/services/phrases.dart';
 import 'package:dhundh_kavach/services/route_api.dart';
 import 'package:dhundh_kavach/models/place.dart';
 import 'package:dhundh_kavach/models/planned_route.dart';
@@ -48,6 +49,16 @@ class FakeHazardApi implements HazardApi {
     calls++;
     return hazards;
   }
+
+  final reports = <(String, LatLng, double)>[];
+
+  @override
+  Future<void> report({
+    required String vehicleId,
+    required String type,
+    required LatLng at,
+    required double heading,
+  }) async => reports.add((type, at, heading));
 }
 
 class FakeRouteApi implements RouteApi {
@@ -112,7 +123,7 @@ class FakeAnnouncer implements Announcer {
   final messages = <String>[];
 
   @override
-  Future<void> announce(String message, {required bool urgent}) async => messages.add(message);
+  Future<void> announce(Phrase phrase, {required bool urgent}) async => messages.add(phrase.english);
 
   @override
   Future<void> stop() async {}

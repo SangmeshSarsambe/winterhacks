@@ -51,7 +51,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Stack(
-            children: [CrashCountdownScreen(countdown: trip.crashCountdown, sos: sos)],
+            children: [CrashCountdownSheet(countdown: trip.crashCountdown, sos: sos)],
           ),
         ),
       );
@@ -84,7 +84,7 @@ void main() {
       await runOut(tester);
       expect(api.sent, isEmpty);
       expect(find.textContaining('No emergency contacts set'), findsOneWidget);
-      expect(find.textContaining('call 112'), findsOneWidget);
+      expect(find.text('Call 112'), findsOneWidget);
     });
 
     testWidgets('explains when sending fails', (tester) async {
@@ -95,7 +95,29 @@ void main() {
     });
   });
 
+  testWidgets('asks over the lower half of the screen, and can call for help', (tester) async {
+    final countdown = fakeTrip(positions: [], socketService: FakeSocketService()).crashCountdown;
+    var calls = 0;
+    await tester.binding.setSurfaceSize(const Size(360, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CrashCountdownSheet(countdown: countdown, onCallForHelp: () => calls++),
+      ),
+    );
+    countdown.start();
+    await tester.pump();
+    expect(tester.getRect(find.byType(Material).first).top, greaterThanOrEqualTo(380));
+    await tester.tap(find.text('Call 112'));
+    expect(calls, 1);
+    await tester.tap(find.text("I'm OK"));
+    await tester.pump();
+    expect(find.text('Are you OK?'), findsNothing);
+  });
+
   testWidgets('the settings screen saves valid contacts only', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final settings = EmergencySettings(store: MemorySettingsStore());
     await tester.pumpWidget(
       MaterialApp(
@@ -114,15 +136,21 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Your name'), 'Ravi');
     await tester.enterText(find.widgetWithText(TextFormField, 'Email addresses'), '9876543210');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save contacts'));
     await tester.pump();
     expect(find.textContaining('not an email address'), findsOneWidget);
     expect(settings.isComplete, isFalse);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Email addresses'), 'family@example.com');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save contacts'));
     await tester.pumpAndSettle();
     expect(settings.contacts, ['family@example.com']);
     expect(find.text('open'), findsOneWidget);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hindi voice alerts'));
+    await tester.pump();
+    expect(settings.hindiVoice, isTrue);
   });
 }

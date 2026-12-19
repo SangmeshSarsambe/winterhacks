@@ -6,7 +6,9 @@ import '../config.dart';
 import '../models/hazard.dart';
 import '../models/hazard_alert.dart';
 import 'announcer.dart';
+import 'danger.dart';
 import 'hazard_api.dart';
+import 'phrases.dart';
 import 'socket_service.dart';
 
 /// Turns server warnings into what the driver sees and hears.
@@ -31,26 +33,43 @@ class AlertController extends ChangeNotifier {
   /// Every known hazard, by ID.
   final hazards = <String, Hazard>{};
 
-  /// The alert on screen.
+  /// The alert in the pop-up.
   HazardAlert? current;
 
-  /// Where the alert on screen is, if known.
+  /// How many warnings have been spoken.
+  int spokenCount = 0;
+
+  /// Where the alert in the pop-up is, if known.
   Hazard? get currentHazard => hazards[current?.hazardId];
   Timer? _hideTimer;
 
   void show(HazardAlert alert) {
     warnings[alert.hazardId] = alert;
+    // A heads-up is quiet: the status card shows it, without a pop-up or sound.
     // A less serious alert must not replace a more serious one.
-    if (current != null && current!.rank > alert.rank) {
-      notifyListeners(); // drive mode still shows it
+    if (alert.isHeadsUp || (current != null && current!.rank > alert.rank)) {
+      notifyListeners();
       return;
     }
+    _popUp(alert, alertPhrase(alert));
+  }
+
+  /// Warns again about a danger the driver is still approaching fast.
+  void repeat(DangerAhead danger, int speedKmh) => _popUp(danger.alert, stillFastPhrase(danger, speedKmh));
+
+  void _popUp(HazardAlert alert, Phrase phrase) {
     current = alert;
     _hideTimer?.cancel();
     _hideTimer = Timer(AppConfig.alertDuration, hide);
+    spokenCount++;
     notifyListeners();
-    // A heads-up is quiet: it shows, but makes no sound.
-    if (!alert.isHeadsUp) announcer.announce(alert.message, urgent: alert.isUrgent);
+    announcer.announce(phrase, urgent: alert.isUrgent);
+  }
+
+  /// The driver has seen it. The status card keeps showing the danger.
+  void dismiss() {
+    announcer.stop();
+    hide();
   }
 
   void hide() {
