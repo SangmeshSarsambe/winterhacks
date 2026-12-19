@@ -1,0 +1,194 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Dhundh Kavach - server, simulator and dashboard on one small EC2 instance, with DynamoDB, SES and CloudWatch Logs.
+
+Parameters:
+  Email:
+    Type: String
+    Description: Address verified in SES. Sends the SOS emails and receives the budget alerts.
+  RepoUrl:
+    Type: String
+    Default: https://github.com/SangmeshSarsambe/winterhacks.git
+  Branch:
+    Type: String
+    Default: main
+  InstanceType:
+    Type: String
+    Default: t3.micro
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  # Created before anything that costs money. Counts usage even while credits pay for it.
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: dhundh-kavach
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 5, Unit: USD }
+        CostTypes: { IncludeCredit: false }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref Email }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref Email }]
+
+  HazardsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: dhundh-kavach-hazards
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: hazardId, AttributeType: S }]
+      KeySchema: [{ AttributeName: hazardId, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: expireAt, Enabled: true }
+
+  TripsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: dhundh-kavach-trips
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: tripId, AttributeType: S }]
+      KeySchema: [{ AttributeName: tripId, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: expireAt, Enabled: true }
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /dhundh-kavach
+      RetentionInDays: 7
+
+  # Gives the server access to AWS, so no keys are stored on it.
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore # a terminal without opening SSH
+      Policies:
+        - PolicyName: dhundh-kavach
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Scan]
+                Resource: [!GetAtt HazardsTable.Arn, !GetAtt TripsTable.Arn]
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/dhundh-kavach:*
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Dhundh Kavach - web traffic only
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: [Budget, Logs]
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref ImageId
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt Firewall.GroupId]
+      MetadataOptions: { HttpTokens: required }
+      CreditSpecification: { CPUCredits: standard } # never charges for extra CPU
+      Tags: [{ Key: Name, Value: dhundh-kavach }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y git nodejs22 nodejs22-npm amazon-cloudwatch-agent
+          useradd --system --create-home kavach
+          mkdir -p /var/log/dhundh-kavach
+          chown kavach /var/log/dhundh-kavach
+
+          cat > /usr/local/bin/update-dhundh-kavach <<'SCRIPT'
+          #!/bin/bash
+          # Gets the latest code and restarts. Also used for the first install.
+          set -euxo pipefail
+          app=/home/kavach/app
+          [ -d $app ] || runuser -u kavach -- git clone --branch '${Branch}' '${RepoUrl}' $app
+          runuser -u kavach -- git -C $app pull --ff-only
+          for part in server simulator; do
+            runuser -u kavach -- npm ci --omit=dev --no-audit --no-fund --prefix $app/$part
+          done
+          systemctl restart dhundh-kavach-server dhundh-kavach-simulator
+          SCRIPT
+          chmod +x /usr/local/bin/update-dhundh-kavach
+
+          cat > /etc/systemd/system/dhundh-kavach-server.service <<'UNIT'
+          [Unit]
+          Description=Dhundh Kavach server and dashboard
+          After=network-online.target
+          Wants=network-online.target
+          [Service]
+          User=kavach
+          WorkingDirectory=/home/kavach/app/server
+          ExecStart=/usr/bin/node src/index.js
+          AmbientCapabilities=CAP_NET_BIND_SERVICE
+          Environment=PORT=80 LOG_LOCATIONS=false DB=dynamodb NOTIFY_PROVIDER=ses
+          Environment=AWS_REGION=${AWS::Region} HAZARDS_TABLE=${HazardsTable} TRIPS_TABLE=${TripsTable} SES_FROM=${Email}
+          StandardOutput=append:/var/log/dhundh-kavach/server.log
+          StandardError=append:/var/log/dhundh-kavach/server.log
+          Restart=always
+          RestartSec=2
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+
+          cat > /etc/systemd/system/dhundh-kavach-simulator.service <<'UNIT'
+          [Unit]
+          Description=Dhundh Kavach simulated cars
+          After=dhundh-kavach-server.service
+          [Service]
+          User=kavach
+          WorkingDirectory=/home/kavach/app/simulator
+          ExecStart=/usr/bin/node src/index.js
+          Environment=SERVER_URL=http://localhost
+          StandardOutput=append:/var/log/dhundh-kavach/simulator.log
+          StandardError=append:/var/log/dhundh-kavach/simulator.log
+          Restart=always
+          RestartSec=2
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+
+          cat > /opt/aws/amazon-cloudwatch-agent/etc/dhundh-kavach.json <<'JSON'
+          { "logs": { "logs_collected": { "files": { "collect_list": [
+            { "file_path": "/var/log/dhundh-kavach/server.log", "log_group_name": "${Logs}", "log_stream_name": "server" },
+            { "file_path": "/var/log/dhundh-kavach/simulator.log", "log_group_name": "${Logs}", "log_stream_name": "simulator" },
+            { "file_path": "/var/log/cloud-init-output.log", "log_group_name": "${Logs}", "log_stream_name": "setup" }
+          ] } } } }
+          JSON
+          /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+            -c file:/opt/aws/amazon-cloudwatch-agent/etc/dhundh-kavach.json
+
+          systemctl daemon-reload
+          systemctl enable dhundh-kavach-server dhundh-kavach-simulator
+          /usr/local/bin/update-dhundh-kavach
+
+  Address: # stays the same after a restart, so the APK keeps working
+    Type: AWS::EC2::EIP
+    Properties:
+      InstanceId: !Ref Server
+
+Outputs:
+  Url:
+    Description: Dashboard, and SERVER_URL for the app
+    Value: !Sub http://${Address}
+  InstanceId:
+    Value: !Ref Server
