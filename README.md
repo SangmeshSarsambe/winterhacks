@@ -48,7 +48,7 @@ This places 20 cars on the demo road. They wait until you press **Start** on the
 
 The server also serves the dashboard. Open http://localhost:3000 to see the cars moving on a live map.
 
-Press **Start** to set the cars driving. Click a car on the map, or pick it from the list, then press **Crash it** or **Brake it hard**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** sends every car back to its starting place, ready for **Start**.
+Press **Start** to set the cars driving. The panel shows how many are driving and their average speed, and each car shows its own speed. Click a car on the map, or pick it from the list, then press **Crash it** or **Brake it hard**. Cars behind it turn red or yellow, and the red ones slow down. Cars ahead and cars going the other way are not affected. **Reset** sends every car back to its starting place, ready for **Start**.
 
 ### Tests
 
@@ -70,8 +70,8 @@ Open http://localhost:8080, allow location access and press **Start trip**. With
 
 To get a warning without driving, with the simulator running:
 
-1. On the dashboard, press **Reset**. In the app, press the contacts icon at the top and turn on **Demo drive**, which places you between cars 9 and 10.
-2. Press **Start** on the dashboard and **Start trip** in the app. The map follows you, with the nearest danger at the top and your speed at the bottom.
+1. On the dashboard, press **Reset**. In the app, turn on **Demo drive**, which places you between cars 9 and 10.
+2. Press **Start** on the dashboard and **Start trip** in the app. The map follows you and turns so the road ahead points up, with the nearest danger at the top and your speed at the bottom.
 3. On the dashboard, crash car 1. The app warns you of a possible accident in yellow, then in red once it is confirmed, each with a sound and voice. A 1.5 km circle marks the crash zone on the map. If you are still above 50 km/h inside it, the alarm repeats. On a phone the alert sounds like an alarm at full volume, even in silent mode, then the volume goes back to where it was.
 4. To warn the cars behind you instead, press **Brake hard** or **Crash** in the app. A crash also starts an "Are you OK?" countdown, with a button to call 112. **I'm OK** turns the crash into a stopped vehicle for the cars behind. On a phone with a motion sensor, shaking it hard several times during a demo drive counts as a crash too.
 
