@@ -19,7 +19,7 @@ This file is the source of truth for every message between the app, simulator, d
 
 | Name | Values |
 |---|---|
-| Hazard `type` | `crash`, `stopped`, `fog`, `report` |
+| Hazard `type` | `crash`, `stopped` |
 | `severity` | `high`, `medium`, `low` |
 | Hazard `status` | `active`, `cleared` |
 | Alert `level` | `headsup`, `reminder`, `urgent` |
@@ -34,6 +34,7 @@ This file is the source of truth for every message between the app, simulator, d
 | `location:update` | App → Server | Position, every 1–2 seconds during a trip |
 | `event:hardBrake` | App → Server | Hard brake detected |
 | `event:crash` | App → Server | Crash detected |
+| `event:driverOk` | App → Server | The driver pressed "I'm OK" after a crash, or drove on |
 | `trip:end` | App → Server | Trip finished |
 | `alert:ahead` | Server → App | Warn one vehicle about a hazard ahead |
 | `hazard:new` | Server → All | New or renewed hazard |
@@ -68,10 +69,18 @@ Speeds are in km/h. Creates a `stopped` hazard.
 
 ### `event:crash`
 
-Creates a `crash` hazard. `peakG` is the highest accelerometer magnitude, in g.
+Creates a `crash` hazard that is not [confirmed](#possible-and-confirmed-crashes) yet. `peakG` is the highest accelerometer magnitude, in g.
 
 ```json
 { "vehicleId": "v_123", "lat": 28.41, "lng": 77.52, "heading": 135, "peakG": 6.2, "speedBefore": 82, "timestamp": "2026-12-18T06:02:11.000Z" }
+```
+
+### `event:driverOk`
+
+The driver's crash becomes a `stopped` hazard, sent as `hazard:new`, because the car may still block the road. It is cleared once that car is more than 100 m away. A crash that other vehicles also reported stays a crash.
+
+```json
+{ "vehicleId": "v_123" }
 ```
 
 ### `trip:end`
@@ -82,10 +91,10 @@ Creates a `crash` hazard. `peakG` is the highest accelerometer magnitude, in g.
 
 ### `alert:ahead`
 
-Sent only to the matched vehicle, at most once per hazard per level. The app plays a sound and speaks `message`. A `headsup` reads, for example, "Accident reported 12.3 km ahead on your route."
+Sent only to the matched vehicle, at most once per hazard per level, and once more when the crash is confirmed. The app plays a sound and speaks `message`. A `headsup` reads, for example, "Accident reported 12.3 km ahead on your route."
 
 ```json
-{ "hazardId": "h_77", "type": "crash", "distanceM": 400, "message": "Accident 400 m ahead. Slow down.", "severity": "high", "level": "urgent" }
+{ "hazardId": "h_77", "type": "crash", "distanceM": 400, "message": "Accident 400 m ahead. Slow down.", "severity": "high", "confirmed": true, "level": "urgent" }
 ```
 
 ### `hazard:new`
@@ -133,22 +142,37 @@ Accepted only from sockets that have sent `dashboard:join`, and validated with z
 
 All must be true:
 
-1. The vehicle and hazard headings differ by less than 45°, allowing for the 0/360 wrap.
-2. The bearing from vehicle to hazard is within 30° of the vehicle's heading.
+1. The vehicle is going the same way as the hazard, within 45°, allowing for the 0/360 wrap.
+2. The hazard is ahead of the vehicle, not passed.
 3. The hazard is within 2 km, or anywhere ahead on the planned route.
-4. Both are on the same road or route line.
+4. Both are on the same road or route line, within 50 m.
+
+This works on any road. The server finds the road behind a hazard from the path the reporting vehicle drove to it, up to about 2.5 km, so it follows bends. When that path is short, such as just after a trip starts, it also warns vehicles heading straight for the hazard.
 
 ### Warning distance
 
 Vehicles within 1,500 m get an `urgent` alert. The system always assumes dense fog, so it never depends on a weather estimate.
+
+### Possible and confirmed crashes
+
+Warnings never wait for confirmation. `confirmed` changes only the colour and the wording: "Possible accident" until a crash is confirmed, "Accident" after.
+
+A crash is confirmed when:
+
+- the driver does not press "I'm OK" within about 12 seconds (the app's 10-second countdown, plus time for the message to arrive), or
+- a second vehicle reports a crash or hard brake at the same spot.
+
+The server does the timing, so it works even if the crashed phone breaks. A crash reported with the report button is confirmed only by a second vehicle.
 
 ### Alert levels
 
 | Situation | `level` | App behaviour |
 |---|---|---|
 | On the planned route, over 2 km away | `headsup` | Quiet notification |
-| From 2 km to 1.5 km away | `reminder` | Yellow banner, sound and voice |
-| Within 1.5 km | `urgent` | Large red banner, sound, voice and vibration |
+| From 2 km to 1.5 km away | `reminder` | Yellow pop-up, sound and voice |
+| Within 1.5 km | `urgent` | Pop-up, loud alarm, voice and vibration. Red for a confirmed crash, yellow for a possible crash or stopped vehicle |
+
+Pop-ups cover at most half the screen, so the map stays visible. If the driver is still fast within 1.5 km, the app repeats the alarm by itself.
 
 ### Hazard lifetime
 
@@ -233,10 +257,10 @@ Returns `200`, where `hazards` is a list of [Hazard](#hazard). Without `bbox`, r
 
 ### `POST /api/reports`
 
-`type` is `fog`, `stopped`, `crash` or `report`. Returns `201` with the [Hazard](#hazard).
+A driver pressed the report button while passing. `type` is `stopped` or `crash`. Warns vehicles behind like any other hazard. Returns `201` with the [Hazard](#hazard), or `400` for an invalid body.
 
 ```json
-{ "vehicleId": "v_123", "type": "fog", "lat": 28.41, "lng": 77.52, "heading": 135 }
+{ "vehicleId": "v_123", "type": "stopped", "lat": 28.41, "lng": 77.52, "heading": 135 }
 ```
 
 ### `POST /api/hazards/:id/clear`
@@ -274,7 +298,7 @@ Held in memory only.
 ### Hazard
 
 ```json
-{ "hazardId": "h_77", "type": "crash", "lat": 28.40, "lng": 77.53, "heading": 135, "roadId": "demo-road", "severity": "high", "reportedBy": "v_123", "createdAt": "2026-12-18T06:02:11.000Z", "expiresAt": "2026-12-18T07:02:11.000Z", "status": "active" }
+{ "hazardId": "h_77", "type": "crash", "lat": 28.40, "lng": 77.53, "heading": 135, "roadId": "demo-road", "severity": "high", "confirmed": false, "reportedBy": "v_123", "createdAt": "2026-12-18T06:02:11.000Z", "expiresAt": "2026-12-18T07:02:11.000Z", "status": "active" }
 ```
 
 ### Trip

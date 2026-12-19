@@ -4,6 +4,7 @@ import express from 'express';
 import { Server } from 'socket.io';
 import { z } from 'zod';
 import { config } from './config.js';
+import { handleDriverReport } from './events.js';
 import { registerGateway } from './gateway.js';
 import { getActiveHazards, removeHazard } from './hazards.js';
 import { getRoute } from './routes.js';
@@ -62,6 +63,23 @@ app.post('/api/hazards/:id/clear', (req, res) => {
   io.emit('hazard:cleared', { hazardId });
   console.log(`[hazards] ${hazardId} cleared`);
   res.json({ hazardId, status: 'cleared' });
+});
+
+const reportBody = z.object({
+  vehicleId: z.string().min(1),
+  type: z.enum(['stopped', 'crash']),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  heading: z.number().min(0).lt(360),
+});
+
+app.post('/api/reports', (req, res) => {
+  const body = reportBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') });
+    return;
+  }
+  res.status(201).json(handleDriverReport(body.data, { io, sendAlert }));
 });
 
 const latLngText = z
@@ -155,7 +173,7 @@ app.post('/api/sos', async (req, res) => {
 
 app.use(express.static(fileURLToPath(new URL('../../dashboard', import.meta.url))));
 
-registerGateway(io);
+const { sendAlert } = registerGateway(io);
 
 httpServer.listen(config.port, () => {
   console.log(`[server] listening on http://localhost:${config.port}`);

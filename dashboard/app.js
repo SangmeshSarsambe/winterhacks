@@ -6,7 +6,8 @@ const PLAYBACK_DELAY_MS = 2000;
 const MAX_SLIDE_M = 500; // longer moves, such as a reset, jump instead of sliding
 const STOPPED_BELOW_KMH = 5; // a car that drives on after braking is no longer shown as stopped
 const KEEP_LEFT_PX = 10; // keeps the two directions apart when zoomed out
-const HAZARD_LABELS = { crash: 'Accident', stopped: 'Vehicle stopped' };
+const labelOf = ({ type, confirmed }) =>
+  type === 'stopped' ? 'Vehicle stopped' : confirmed ? 'Accident' : 'Possible accident';
 
 const statusText = document.getElementById('status');
 const warnedCount = document.getElementById('warned-count');
@@ -80,14 +81,14 @@ function showHazard(hazard) {
   const reporters = new Set(hazards.get(hazard.hazardId)?.reporters).add(hazard.reportedBy);
   removeHazard(hazard.hazardId);
   const ring = document.createElement('div');
-  ring.className = 'hazard';
+  ring.className = hazard.confirmed ? 'hazard' : 'hazard possible';
   keepLeft(ring, hazard.heading);
   const marker = L.marker([hazard.lat, hazard.lng], {
     icon: L.divIcon({ html: ring, className: '', iconSize: [80, 80] }),
     interactive: false,
     zIndexOffset: -1000,
   })
-    .bindTooltip(HAZARD_LABELS[hazard.type] ?? 'Hazard', { permanent: true, direction: 'right', offset: [24, 0] })
+    .bindTooltip(labelOf(hazard), { permanent: true, direction: 'right', offset: [24, 0] })
     .addTo(map);
   hazards.set(hazard.hazardId, { hazard, marker, reporters });
 }
@@ -197,8 +198,9 @@ socket.on('disconnect', () => { statusText.textContent = 'Disconnected. Reconnec
 socket.on('connect_error', () => { statusText.textContent = `Cannot reach ${serverUrl}. Retrying…`; });
 socket.on('vehicles:snapshot', ({ vehicles }) => showVehicles(vehicles));
 socket.on('hazard:new', (hazard) => {
+  const known = hazards.has(hazard.hazardId);
   showHazard(hazard);
-  hazardSeenAt = performance.now();
+  if (!known) hazardSeenAt = performance.now();
 });
 socket.on('hazard:cleared', ({ hazardId }) => removeHazard(hazardId));
 

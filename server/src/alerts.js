@@ -1,20 +1,37 @@
 import { config } from './config.js';
-import { getActiveHazards, hasReported } from './hazards.js';
-import { findVehiclesBehind, findVehiclesOnRoute } from './matcher.js';
+import { getActiveHazards, getApproach, hasReported } from './hazards.js';
+import {
+  findVehiclesBehind,
+  findVehiclesOnPath,
+  findVehiclesOnRoute,
+  findVehiclesStraightBehind,
+} from './matcher.js';
 import { getRouteLine } from './trips.js';
 
 const LEVELS = ['headsup', 'reminder', 'urgent']; // least to most serious
-const HAZARD_NAMES = { crash: 'Accident', stopped: 'Vehicle stopped' };
 
-const sentLevels = new Map(); // "hazardId vehicleId" -> most serious level sent
+const sentRanks = new Map(); // "hazardId vehicleId" -> most serious rank sent
 
-// Vehicles behind the hazard on the same road, or heading for it on their planned route,
-// each with its shortest distance. Leaves out vehicles that are part of the incident themselves.
+function nameOf({ type, confirmed }) {
+  if (type === 'stopped') return 'Vehicle stopped';
+  return confirmed ? 'Accident' : 'Possible accident';
+}
+
+// A confirmed crash outranks the same level for a possible one, so drivers hear when it is confirmed.
+const rankOf = (level, confirmed) => LEVELS.indexOf(level) * 2 + (confirmed ? 1 : 0);
+
+// Vehicles behind the hazard on the same road, or heading for it on their planned route, each
+// with its shortest distance. Leaves out vehicles that are part of the incident themselves.
 function vehiclesToWarn(hazard, vehicles) {
   const others = vehicles.filter((vehicle) => !hasReported(hazard.hazardId, vehicle.vehicleId));
+  const approach = getApproach(hazard.hazardId);
   const nearest = new Map();
   for (const match of [
     ...findVehiclesBehind(hazard, others, config.reminderDistanceM),
+    ...findVehiclesOnPath(hazard, others, approach, config.reminderDistanceM),
+    ...(approach.length < config.trailMaxPoints
+      ? findVehiclesStraightBehind(hazard, others, config.reminderDistanceM)
+      : []),
     ...findVehiclesOnRoute(hazard, others, getRouteLine),
   ]) {
     const known = nearest.get(match.vehicle.vehicleId);
@@ -34,7 +51,7 @@ function formatDistance(distanceM) {
 }
 
 function buildAlert(hazard, distanceM, level) {
-  const name = HAZARD_NAMES[hazard.type];
+  const name = nameOf(hazard);
   const warning =
     level === 'headsup'
       ? `${name} reported ${formatDistance(distanceM)} ahead on your route.`
@@ -45,19 +62,22 @@ function buildAlert(hazard, distanceM, level) {
     distanceM,
     message: level === 'urgent' ? `${warning} Slow down.` : warning,
     severity: hazard.severity,
+    confirmed: hazard.confirmed,
     level,
   };
 }
 
-// Sends each vehicle one alert per hazard per level, and never a less serious one later.
+// Sends each vehicle one alert per hazard per level, one more if the crash is confirmed,
+// and never a less serious one later.
 export function dispatchAlerts(vehicles, send) {
   for (const hazard of getActiveHazards()) {
     let sentCount = 0;
     for (const { vehicle, distanceM } of vehiclesToWarn(hazard, vehicles)) {
       const key = `${hazard.hazardId} ${vehicle.vehicleId}`;
       const level = levelFor(distanceM);
-      if (LEVELS.indexOf(level) <= LEVELS.indexOf(sentLevels.get(key))) continue;
-      sentLevels.set(key, level);
+      const rank = rankOf(level, hazard.confirmed);
+      if (rank <= (sentRanks.get(key) ?? -1)) continue;
+      sentRanks.set(key, rank);
       send(vehicle.vehicleId, buildAlert(hazard, distanceM, level));
       sentCount += 1;
     }
@@ -80,5 +100,5 @@ export function withAlertLevels(vehicles) {
 }
 
 export function forgetSentAlerts() {
-  sentLevels.clear();
+  sentRanks.clear();
 }

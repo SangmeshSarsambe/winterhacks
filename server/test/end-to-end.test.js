@@ -50,7 +50,7 @@ const carNumbers = (filter) =>
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
 before(async () => {
-  run('server', { PORT: String(PORT) });
+  run('server', { PORT: String(PORT), CRASH_CONFIRM_MS: '2000' });
   run('simulator', { SERVER_URL, CAR_COUNT: '20', OPPOSITE_CAR_COUNT: '4', CAR_SPACING_M: '150' });
 
   dashboard = io(SERVER_URL);
@@ -108,6 +108,55 @@ test('a phone crash reaches the dashboard, and cars behind slow down', async () 
   assert.deepEqual(slow, warned);
 });
 
+test('a crash is possible at first, then confirmed when nobody answers', async () => {
+  command('crash', 5);
+  await waitFor('both alerts', () => phoneAlerts.length > 1, 5000);
+  assert.deepEqual(phoneAlerts.map(({ level, confirmed }) => [level, confirmed]), [['urgent', false], ['urgent', true]]);
+  assert.deepEqual(hazards.map((hazard) => hazard.confirmed), [false, true]);
+});
+
+test('"I am OK" turns a crash into a stopped vehicle for everyone', async () => {
+  phone.emit('event:crash', { ...phoneReport(), peakG: 6, speedBefore: 80 });
+  phone.emit('event:driverOk', { vehicleId: 'v_phone' });
+  await waitFor('the change', () => hazards.length > 1, 2000);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  assert.deepEqual(hazards.map((hazard) => hazard.type), ['crash', 'stopped']);
+});
+
+test('a driver report warns cars behind, and a bad one is refused', async () => {
+  const send = (body) =>
+    fetch(`${SERVER_URL}/api/reports`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const { timestamp, ...place } = phoneReport();
+  const response = await send({ ...place, type: 'stopped' });
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).type, 'stopped');
+  await waitFor('warned cars', () => carNumbers((v) => v.alertLevel !== null).length > 0, 2000);
+  assert.deepEqual(carNumbers((v) => v.alertLevel !== null), range(10, 16));
+  assert.equal((await send({ ...place, type: 'fog' })).status, 400);
+  assert.equal((await send({ type: 'crash' })).status, 400);
+});
+
+test('warns on a road the server does not know', async () => {
+  // Due east near Jaipur, far from the demo road.
+  const spot = (metres) => ({ lat: 26.9, lng: 75.8 + metres / 99270, heading: 90, timestamp: new Date().toISOString() });
+  const [crashed, behind, opposite] = Array.from({ length: 3 }, () => io(SERVER_URL, { forceNew: true }));
+  const alerts = { behind: [], opposite: [] };
+  behind.on('alert:ahead', (alert) => alerts.behind.push(alert));
+  opposite.on('alert:ahead', (alert) => alerts.opposite.push(alert));
+  for (let metres = 0; metres <= 900; metres += 30) {
+    crashed.emit('location:update', { vehicleId: 'v_crashed', ...spot(metres), speedKmh: 80 });
+  }
+  behind.emit('location:update', { vehicleId: 'v_behind', ...spot(300), speedKmh: 80 });
+  opposite.emit('location:update', { vehicleId: 'v_opposite', ...spot(300), heading: 270, speedKmh: 80 });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  crashed.emit('event:crash', { vehicleId: 'v_crashed', ...spot(900), peakG: 6, speedBefore: 80 });
+  await waitFor('the alert', () => alerts.behind.length > 0, 2000);
+  assert.equal(alerts.behind[0].level, 'urgent');
+  assert.ok(Math.abs(alerts.behind[0].distanceM - 600) < 10, `distance was ${alerts.behind[0].distanceM}`);
+  assert.deepEqual(alerts.opposite, []);
+  for (const socket of [crashed, behind, opposite]) socket.close();
+});
+
 test('the API finds a hazard by map area, and clears it for everyone', async () => {
   command('crash', 5);
   await waitFor('the hazard', () => hazards.length > 0, 2000);
@@ -156,7 +205,7 @@ test('a crash far ahead on a planned route sends a heads-up, and the API checks 
   await waitFor('the heads-up', () => phoneAlerts.length > 0, 2000);
   reporter.close();
   assert.equal(phoneAlerts[0].level, 'headsup');
-  assert.match(phoneAlerts[0].message, /^Accident reported 8\.0 km ahead on your route\.$/);
+  assert.match(phoneAlerts[0].message, /^Possible accident reported 8\.0 km ahead on your route\.$/);
   phone.emit('trip:end', { vehicleId: 'v_phone' });
 });
 

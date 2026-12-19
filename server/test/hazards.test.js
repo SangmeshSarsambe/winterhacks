@@ -3,7 +3,16 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { along, bearing } from '@turf/turf';
 import { dispatchAlerts, forgetSentAlerts } from '../src/alerts.js';
-import { addHazard, getActiveHazards, removeAllHazards, removeExpiredHazards, removeHazard } from '../src/hazards.js';
+import {
+  addHazard,
+  confirmUnansweredCrashes,
+  getActiveHazards,
+  markDriverOk,
+  removeAllHazards,
+  removeExpiredHazards,
+  removeHazard,
+  removeHazardsLeftBy,
+} from '../src/hazards.js';
 
 const road = JSON.parse(readFileSync(new URL('../../shared/roads/demo-road.geojson', import.meta.url), 'utf8'));
 const MINUTE = 60 * 1000;
@@ -54,6 +63,48 @@ test('a crash upgrades a stopped vehicle, and is never downgraded', () => {
   assert.equal(merged.type, 'crash');
   assert.equal(merged.severity, 'high');
   assert.equal(merged.expiresAt, '2026-12-18T07:00:00.000Z');
+});
+
+const phoneCrash = (vehicleId, metres) =>
+  addHazard({ type: 'crash', severity: 'high', vehicleId, awaitReply: true, ...at(metres) });
+
+test('confirms a crash when the driver does not answer in time', () => {
+  assert.equal(phoneCrash('a', 5000).confirmed, false);
+  mock.timers.tick(11 * 1000);
+  assert.deepEqual(confirmUnansweredCrashes(), []);
+  mock.timers.tick(1000);
+  assert.deepEqual(confirmUnansweredCrashes().map((hazard) => hazard.confirmed), [true]);
+  assert.deepEqual(confirmUnansweredCrashes(), []);
+  assert.equal(brake('b', 4990).confirmed, true, 'stays confirmed');
+});
+
+test('a second vehicle confirms a crash at once, but the same one does not', () => {
+  phoneCrash('a', 5000);
+  assert.equal(phoneCrash('a', 5000).confirmed, false);
+  assert.equal(brake('b', 4950).confirmed, true);
+  assert.equal(brake('c', 9000).confirmed, false);
+  assert.equal(brake('d', 8990).confirmed, false, 'two hard brakes are not a crash');
+});
+
+test('a crash becomes a stopped vehicle when the driver is OK, and goes when they drive on', () => {
+  const { hazardId } = phoneCrash('a', 5000);
+  mock.timers.tick(5 * 1000);
+  const [ok] = markDriverOk('a');
+  assert.deepEqual([ok.hazardId, ok.type, ok.severity, ok.confirmed], [hazardId, 'stopped', 'medium', false]);
+  assert.equal(ok.expiresAt, '2026-12-18T06:10:05.000Z');
+  mock.timers.tick(20 * 1000);
+  assert.deepEqual(confirmUnansweredCrashes(), []);
+
+  assert.deepEqual(removeHazardsLeftBy({ vehicleId: 'a', ...at(5050) }), []);
+  assert.deepEqual(removeHazardsLeftBy({ vehicleId: 'b', ...at(5500) }), []);
+  assert.deepEqual(removeHazardsLeftBy({ vehicleId: 'a', ...at(5150) }), [hazardId]);
+});
+
+test('one driver being OK does not clear a crash others reported', () => {
+  phoneCrash('a', 5000);
+  phoneCrash('b', 4980);
+  assert.deepEqual(markDriverOk('a'), []);
+  assert.equal(getActiveHazards()[0].type, 'crash');
 });
 
 test('expires a stop after 10 minutes and a crash after 60, unless renewed', () => {

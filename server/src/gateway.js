@@ -2,7 +2,13 @@ import { z } from 'zod';
 import { dispatchAlerts, forgetSentAlerts, withAlertLevels } from './alerts.js';
 import { config } from './config.js';
 import { handleDangerEvent } from './events.js';
-import { removeAllHazards, removeExpiredHazards } from './hazards.js';
+import {
+  confirmUnansweredCrashes,
+  markDriverOk,
+  removeAllHazards,
+  removeExpiredHazards,
+  removeHazardsLeftBy,
+} from './hazards.js';
 import { getActiveVehicles, removeVehicle, updateVehicle } from './tracker.js';
 import { endTrip, startTrip } from './trips.js';
 
@@ -11,6 +17,7 @@ const DASHBOARDS = 'dashboards';
 const vehicleId = z.string().min(1);
 const tripStart = z.object({ vehicleId, routeId: z.string().min(1).nullish() });
 const tripEnd = z.object({ vehicleId });
+const driverOk = z.object({ vehicleId });
 
 const speed = z.number().min(0);
 const vehicleReport = z.object({
@@ -47,6 +54,7 @@ function onValid(socket, event, schema, handler) {
   });
 }
 
+// Returns what the REST API needs to send alerts too.
 export function registerGateway(io) {
   const sendAlert = (vehicleId, alert) => io.to(vehicleRoom(vehicleId)).emit('alert:ahead', alert);
 
@@ -77,6 +85,10 @@ export function registerGateway(io) {
       console.log(
         `[gateway] ${update.vehicleId} at ${update.lat},${update.lng} ${update.speedKmh} km/h heading ${update.heading}`,
       );
+      for (const hazardId of removeHazardsLeftBy(vehicle)) {
+        io.emit('hazard:cleared', { hazardId });
+        console.log(`[hazards] ${hazardId} cleared, ${vehicle.vehicleId} drove on`);
+      }
       // Checked on every update so vehicles that arrive later are warned too.
       dispatchAlerts([vehicle], sendAlert);
     });
@@ -87,6 +99,13 @@ export function registerGateway(io) {
     onValid(socket, 'event:crash', crash, (report) =>
       handleDangerEvent('event:crash', report, { io, sendAlert }),
     );
+
+    onValid(socket, 'event:driverOk', driverOk, ({ vehicleId }) => {
+      for (const hazard of markDriverOk(vehicleId)) {
+        io.emit('hazard:new', hazard);
+        console.log(`[hazards] ${hazard.hazardId} is a stopped vehicle, ${vehicleId} is OK`);
+      }
+    });
 
     onValid(socket, 'sim:command', simCommand, (command) => {
       if (!socket.rooms.has(DASHBOARDS)) {
@@ -107,6 +126,14 @@ export function registerGateway(io) {
       io.emit('hazard:cleared', { hazardId });
       console.log(`[hazards] ${hazardId} expired`);
     }
+    const confirmed = confirmUnansweredCrashes();
+    for (const hazard of confirmed) {
+      io.emit('hazard:new', hazard);
+      console.log(`[hazards] ${hazard.hazardId} confirmed, no reply from the driver`);
+    }
+    if (confirmed.length > 0) dispatchAlerts(getActiveVehicles(), sendAlert);
     io.to(DASHBOARDS).emit('vehicles:snapshot', { vehicles: withAlertLevels(getActiveVehicles()) });
   }, config.snapshotIntervalMs);
+
+  return { sendAlert };
 }

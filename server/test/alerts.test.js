@@ -25,6 +25,7 @@ beforeEach(() => {
   removeAllHazards();
   forgetSentAlerts();
   addHazard({ type: 'crash', severity: 'high', ...vehicle('crashed', 0) });
+  addHazard({ type: 'crash', severity: 'high', ...vehicle('crashed-too', 0) }); // so it is confirmed
 });
 
 test('sends urgent within 1.5 km and reminder up to 2 km', () => {
@@ -43,6 +44,22 @@ test('sends each level once as a vehicle approaches', () => {
 test('does not step back down to a reminder', () => {
   assert.equal(dispatch(vehicle('car', 1490))[0].level, 'urgent');
   assert.deepEqual(dispatch(vehicle('car', 1510)), []);
+});
+
+test('says a crash is only possible, then alerts again once it is confirmed', () => {
+  removeAllHazards();
+  addHazard({ type: 'crash', severity: 'high', ...vehicle('crashed', 0) });
+  const [possible] = dispatch(vehicle('car', 400));
+  assert.equal(possible.level, 'urgent', 'the warning itself does not wait');
+  assert.equal(possible.confirmed, false);
+  assert.equal(possible.message, 'Possible accident 400 m ahead. Slow down.');
+  assert.deepEqual(dispatch(vehicle('car', 350)), []);
+
+  addHazard({ type: 'crash', severity: 'high', ...vehicle('crashed-too', 0) });
+  const [confirmed] = dispatch(vehicle('car', 300));
+  assert.equal(confirmed.confirmed, true);
+  assert.equal(confirmed.message, 'Accident 300 m ahead. Slow down.');
+  assert.deepEqual(dispatch(vehicle('car', 250)), []);
 });
 
 test('alertLevel is the current level and clears after passing', () => {

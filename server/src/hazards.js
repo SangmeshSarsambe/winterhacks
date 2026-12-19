@@ -4,31 +4,53 @@ import { config } from './config.js';
 import { angleBetween } from './matcher.js';
 import { snapToRoad } from './roads.js';
 
-const entries = new Map(); // hazardId -> { hazard, reporters, lastEventAt }
+// hazardId -> { hazard, reporters, lastEventAt, approach, confirmAt, okBy }
+// approach: the path the reporter drove to get there, as [lng, lat] points
+// confirmAt: when a crash counts as confirmed if the driver has not said they are OK
+// okBy: the driver who said they are OK
+const entries = new Map();
 
 // Adds a hazard, or merges the event into a recent one at the same spot.
-export function addHazard({ type, severity, vehicleId, lat, lng, heading }) {
+// awaitReply: the driver is being asked "Are you OK?", so silence confirms the crash.
+export function addHazard({ type, severity, vehicleId, lat, lng, heading, approach = [], awaitReply = false }) {
   const now = Date.now();
   const event = { type, severity, lat, lng, heading, roadId: snapToRoad({ lat, lng })?.roadId ?? null };
   const expiresAt = new Date(now + config.hazardLifetimeMs[type]).toISOString();
+  const confirmAt = awaitReply ? now + config.crashConfirmMs : null;
 
   const entry = [...entries.values()].find((candidate) => isSameIncident(candidate, event, now));
   if (entry) {
-    entry.hazard = merge(entry.hazard, { ...event, reportedBy: vehicleId, expiresAt });
+    const merged = merge(entry.hazard, { ...event, reportedBy: vehicleId, expiresAt });
+    if (entry.approach.length === 0 || merged.lat !== entry.hazard.lat || merged.lng !== entry.hazard.lng) {
+      entry.approach = approach;
+    }
     entry.reporters.add(vehicleId);
     entry.lastEventAt = now;
+    entry.okBy = null;
+    // A second vehicle at the same spot means the crash is real.
+    merged.confirmed = merged.type === 'crash' && (merged.confirmed || entry.reporters.size > 1);
+    entry.confirmAt = merged.confirmed ? null : (entry.confirmAt ?? confirmAt);
+    entry.hazard = merged;
     return entry.hazard;
   }
 
   const hazard = {
     hazardId: `h_${randomUUID().slice(0, 8)}`,
     ...event,
+    confirmed: false,
     reportedBy: vehicleId,
     createdAt: new Date(now).toISOString(),
     expiresAt,
     status: 'active',
   };
-  entries.set(hazard.hazardId, { hazard, reporters: new Set([vehicleId]), lastEventAt: now });
+  entries.set(hazard.hazardId, {
+    hazard,
+    reporters: new Set([vehicleId]),
+    lastEventAt: now,
+    approach,
+    confirmAt,
+    okBy: null,
+  });
   return hazard;
 }
 
@@ -54,8 +76,50 @@ function merge(hazard, event) {
   return merged;
 }
 
+// Confirms crashes whose driver did not say they are OK in time, and returns them.
+export function confirmUnansweredCrashes() {
+  const due = [...entries.values()].filter(({ confirmAt }) => confirmAt !== null && confirmAt <= Date.now());
+  return due.map((entry) => {
+    entry.confirmAt = null;
+    entry.hazard = { ...entry.hazard, confirmed: true };
+    return entry.hazard;
+  });
+}
+
+// The driver is OK, but the car may still block the road: the crash becomes a stopped vehicle.
+// Leaves crashes that other vehicles also reported. Returns the changed hazards.
+export function markDriverOk(vehicleId) {
+  const own = [...entries.values()].filter(
+    ({ hazard, reporters }) => hazard.type === 'crash' && reporters.size === 1 && reporters.has(vehicleId),
+  );
+  return own.map((entry) => {
+    entry.confirmAt = null;
+    entry.okBy = vehicleId;
+    const expiresAt = new Date(Date.now() + config.hazardLifetimeMs.stopped).toISOString();
+    entry.hazard = { ...entry.hazard, type: 'stopped', severity: 'medium', confirmed: false, expiresAt };
+    return entry.hazard;
+  });
+}
+
+// Removes hazards whose driver said they are OK and has driven away. Returns their IDs.
+export function removeHazardsLeftBy({ vehicleId, lat, lng }) {
+  const left = [...entries.values()].filter(
+    ({ hazard, okBy }) =>
+      okBy === vehicleId &&
+      distance([hazard.lng, hazard.lat], [lng, lat], { units: 'meters' }) > config.mergeDistanceM,
+  );
+  return left.map(({ hazard: { hazardId } }) => {
+    entries.delete(hazardId);
+    return hazardId;
+  });
+}
+
 export function getActiveHazards() {
   return [...entries.values()].map((entry) => entry.hazard);
+}
+
+export function getApproach(hazardId) {
+  return entries.get(hazardId)?.approach ?? [];
 }
 
 export function hasReported(hazardId, vehicleId) {

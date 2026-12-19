@@ -37,6 +37,14 @@ export const config = {
   notifyProvider: process.env.NOTIFY_PROVIDER ?? 'console',
   maxEmergencyContacts: 5,
 
+  // A crash is confirmed if the driver does not press "I'm OK": the app's 10 s countdown, plus time to arrive.
+  crashConfirmMs: Number(process.env.CRASH_CONFIRM_MS ?? 12000),
+
+  // The path each vehicle drove, so cars behind a crash are found on any road.
+  trailSpacingM: 20,
+  trailMaxPoints: 125, // at least 2.5 km
+  trailMaxJumpM: 500, // a bigger jump is a new place, not driving
+
   // Events this close together are one incident.
   mergeDistanceM: 100,
   mergeWindowMs: 2 * 60 * 1000,

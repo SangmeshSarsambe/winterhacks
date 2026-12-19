@@ -55,9 +55,9 @@ test('sends a heads-up for a crash far ahead on the route, then the usual alerts
     dispatchAlerts([vehicle], (vehicleId, alert) => sent.push(`${alert.level}: ${alert.message}`));
   }
   assert.deepEqual(sent, [
-    'headsup: Accident reported 11.5 km ahead on your route.',
-    'reminder: Accident 1.8 km ahead.',
-    'urgent: Accident 1.2 km ahead. Slow down.',
+    'headsup: Possible accident reported 11.5 km ahead on your route.',
+    'reminder: Possible accident 1.8 km ahead.',
+    'urgent: Possible accident 1.2 km ahead. Slow down.',
   ]);
 });
 
