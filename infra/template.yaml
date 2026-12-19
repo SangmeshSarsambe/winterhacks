@@ -94,9 +94,18 @@ Resources:
     Properties:
       GroupDescription: Dhundh Kavach - web traffic only
       SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 } # HTTPS only
 
-  Server:
+  Address: # stays the same, so the link and the APK keep working
+    Type: AWS::EC2::EIP
+
+  AddressLink:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Address.AllocationId
+      InstanceId: !Ref WebServer
+
+  WebServer:
     Type: AWS::EC2::Instance
     DependsOn: [Budget, Logs]
     Properties:
@@ -108,87 +117,125 @@ Resources:
       CreditSpecification: { CPUCredits: standard } # never charges for extra CPU
       Tags: [{ Key: Name, Value: dhundh-kavach }]
       UserData:
-        Fn::Base64: !Sub |
-          #!/bin/bash
-          set -euxo pipefail
-          dnf install -y git nodejs22 nodejs22-npm amazon-cloudwatch-agent
-          useradd --system --create-home kavach
-          mkdir -p /var/log/dhundh-kavach
-          chown kavach /var/log/dhundh-kavach
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            set -euxo pipefail
+            dnf install -y git nodejs22 nodejs22-npm amazon-cloudwatch-agent
+            useradd --system --create-home kavach
+            mkdir -p /var/log/dhundh-kavach
+            chown kavach /var/log/dhundh-kavach
 
-          cat > /usr/local/bin/update-dhundh-kavach <<'SCRIPT'
-          #!/bin/bash
-          # Gets the latest code and restarts. Also used for the first install.
-          set -euxo pipefail
-          app=/home/kavach/app
-          [ -d $app ] || runuser -u kavach -- git clone --branch '${Branch}' '${RepoUrl}' $app
-          runuser -u kavach -- git -C $app pull --ff-only
-          for part in server simulator; do
-            runuser -u kavach -- npm ci --omit=dev --no-audit --no-fund --prefix $app/$part
-          done
-          systemctl restart dhundh-kavach-server dhundh-kavach-simulator
-          SCRIPT
-          chmod +x /usr/local/bin/update-dhundh-kavach
+            cat > /usr/local/bin/update-dhundh-kavach <<'SCRIPT'
+            #!/bin/bash
+            # Gets the latest code and restarts. Also used for the first install.
+            set -euxo pipefail
+            app=/home/kavach/app
+            [ -d $app ] || runuser -u kavach -- git clone --branch '${Branch}' '${RepoUrl}' $app
+            runuser -u kavach -- git -C $app pull --ff-only
+            for part in server simulator; do
+              runuser -u kavach -- npm ci --omit=dev --no-audit --no-fund --prefix $app/$part
+            done
+            systemctl restart dhundh-kavach-server dhundh-kavach-simulator
+            SCRIPT
+            chmod +x /usr/local/bin/update-dhundh-kavach
 
-          cat > /etc/systemd/system/dhundh-kavach-server.service <<'UNIT'
-          [Unit]
-          Description=Dhundh Kavach server and dashboard
-          After=network-online.target
-          Wants=network-online.target
-          [Service]
-          User=kavach
-          WorkingDirectory=/home/kavach/app/server
-          ExecStart=/usr/bin/node src/index.js
-          AmbientCapabilities=CAP_NET_BIND_SERVICE
-          Environment=PORT=80 LOG_LOCATIONS=false DB=dynamodb NOTIFY_PROVIDER=ses
-          Environment=AWS_REGION=${AWS::Region} HAZARDS_TABLE=${HazardsTable} TRIPS_TABLE=${TripsTable} SES_FROM=${Email}
-          StandardOutput=append:/var/log/dhundh-kavach/server.log
-          StandardError=append:/var/log/dhundh-kavach/server.log
-          Restart=always
-          RestartSec=2
-          [Install]
-          WantedBy=multi-user.target
-          UNIT
+            cat > /etc/systemd/system/dhundh-kavach-server.service <<'UNIT'
+            [Unit]
+            Description=Dhundh Kavach server and dashboard
+            After=network-online.target
+            Wants=network-online.target
+            [Service]
+            User=kavach
+            WorkingDirectory=/home/kavach/app/server
+            ExecStart=/usr/bin/node src/index.js
+            Environment=PORT=3000 LOG_LOCATIONS=false DB=dynamodb NOTIFY_PROVIDER=ses
+            Environment=AWS_REGION=${AWS::Region} HAZARDS_TABLE=${HazardsTable} TRIPS_TABLE=${TripsTable} SES_FROM=${Email}
+            StandardOutput=append:/var/log/dhundh-kavach/server.log
+            StandardError=append:/var/log/dhundh-kavach/server.log
+            Restart=always
+            RestartSec=2
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
 
-          cat > /etc/systemd/system/dhundh-kavach-simulator.service <<'UNIT'
-          [Unit]
-          Description=Dhundh Kavach simulated cars
-          After=dhundh-kavach-server.service
-          [Service]
-          User=kavach
-          WorkingDirectory=/home/kavach/app/simulator
-          ExecStart=/usr/bin/node src/index.js
-          Environment=SERVER_URL=http://localhost
-          StandardOutput=append:/var/log/dhundh-kavach/simulator.log
-          StandardError=append:/var/log/dhundh-kavach/simulator.log
-          Restart=always
-          RestartSec=2
-          [Install]
-          WantedBy=multi-user.target
-          UNIT
+            cat > /etc/systemd/system/dhundh-kavach-simulator.service <<'UNIT'
+            [Unit]
+            Description=Dhundh Kavach simulated cars
+            After=dhundh-kavach-server.service
+            [Service]
+            User=kavach
+            WorkingDirectory=/home/kavach/app/simulator
+            ExecStart=/usr/bin/node src/index.js
+            Environment=SERVER_URL=http://localhost:3000
+            StandardOutput=append:/var/log/dhundh-kavach/simulator.log
+            StandardError=append:/var/log/dhundh-kavach/simulator.log
+            Restart=always
+            RestartSec=2
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
 
-          cat > /opt/aws/amazon-cloudwatch-agent/etc/dhundh-kavach.json <<'JSON'
-          { "logs": { "logs_collected": { "files": { "collect_list": [
-            { "file_path": "/var/log/dhundh-kavach/server.log", "log_group_name": "${Logs}", "log_stream_name": "server" },
-            { "file_path": "/var/log/dhundh-kavach/simulator.log", "log_group_name": "${Logs}", "log_stream_name": "simulator" },
-            { "file_path": "/var/log/cloud-init-output.log", "log_group_name": "${Logs}", "log_stream_name": "setup" }
-          ] } } } }
-          JSON
-          /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
-            -c file:/opt/aws/amazon-cloudwatch-agent/etc/dhundh-kavach.json
+            # Caddy gives the site HTTPS: it gets a free certificate, renews it, and passes requests to the server.
+            curl -sSfL --retry 5 -o /tmp/caddy.tar.gz https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_amd64.tar.gz
+            echo '0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75  /tmp/caddy.tar.gz' | sha512sum -c
+            tar -xzf /tmp/caddy.tar.gz -C /usr/local/bin caddy
+            mkdir -p /etc/caddy
+            cat > /etc/caddy/Caddyfile <<'CADDY'
+            {
+              auto_https disable_redirects
+            }
+            ${Host} {
+              tls {
+                issuer acme {
+                  disable_http_challenge
+                }
+              }
+              reverse_proxy localhost:3000
+            }
+            CADDY
+            /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile
 
-          systemctl daemon-reload
-          systemctl enable dhundh-kavach-server dhundh-kavach-simulator
-          /usr/local/bin/update-dhundh-kavach
+            cat > /etc/systemd/system/dhundh-kavach-https.service <<'UNIT'
+            [Unit]
+            Description=Dhundh Kavach HTTPS
+            After=network-online.target
+            Wants=network-online.target
+            [Service]
+            User=kavach
+            ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile
+            AmbientCapabilities=CAP_NET_BIND_SERVICE
+            StateDirectory=dhundh-kavach-https
+            Environment=XDG_DATA_HOME=/var/lib/dhundh-kavach-https XDG_CONFIG_HOME=/var/lib/dhundh-kavach-https
+            StandardOutput=append:/var/log/dhundh-kavach/https.log
+            StandardError=append:/var/log/dhundh-kavach/https.log
+            Restart=always
+            RestartSec=5
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
 
-  Address: # stays the same after a restart, so the APK keeps working
-    Type: AWS::EC2::EIP
-    Properties:
-      InstanceId: !Ref Server
+            cat > /opt/aws/amazon-cloudwatch-agent/etc/dhundh-kavach.json <<'JSON'
+            { "logs": { "logs_collected": { "files": { "collect_list": [
+              { "file_path": "/var/log/dhundh-kavach/server.log", "log_group_name": "${Logs}", "log_stream_name": "server" },
+              { "file_path": "/var/log/dhundh-kavach/simulator.log", "log_group_name": "${Logs}", "log_stream_name": "simulator" },
+              { "file_path": "/var/log/dhundh-kavach/https.log", "log_group_name": "${Logs}", "log_stream_name": "https" },
+              { "file_path": "/var/log/cloud-init-output.log", "log_group_name": "${Logs}", "log_stream_name": "setup" }
+            ] } } } }
+            JSON
+            /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+              -c file:/opt/aws/amazon-cloudwatch-agent/etc/dhundh-kavach.json
+
+            systemctl daemon-reload
+            systemctl enable dhundh-kavach-server dhundh-kavach-simulator
+            systemctl enable --now dhundh-kavach-https
+            /usr/local/bin/update-dhundh-kavach
+          # sslip.io gives the address a name, because a certificate needs one
+          - Host: !Join ['', [!Join ['-', !Split ['.', !GetAtt Address.PublicIp]], .sslip.io]]
 
 Outputs:
   Url:
     Description: Dashboard, and SERVER_URL for the app
-    Value: !Sub http://${Address}
+    Value: !Join ['', ['https://', !Join ['-', !Split ['.', !GetAtt Address.PublicIp]], .sslip.io]]
   InstanceId:
-    Value: !Ref Server
+    Value: !Ref WebServer
