@@ -4,7 +4,7 @@ A phone-based crash warning network for fog and smog.
 
 When a vehicle brakes hard, stops suddenly or crashes, app users behind it on the same road and in the same direction get an instant voice alert and a pop-up over the lower half of the screen, so the map stays visible. Everyone within 1.5 km is warned. Warnings are yellow at first and turn red once a crash is confirmed: the driver does not answer "Are you OK?", or a second vehicle reports the same spot. The app always works as if in dense fog, where drivers cannot see the danger themselves, so it never depends on a weather estimate.
 
-> Status: early development. The features above are being built.
+It runs on AWS: see [how we use AWS](docs/WRITEUP.md).
 
 ## Repository layout
 
@@ -15,6 +15,8 @@ When a vehicle brakes hard, stops suddenly or crashes, app users behind it on th
 | `simulator/` | Simulated cars on the demo road |
 | `dashboard/` | Live map (HTML, JS, Leaflet) |
 | `app/` | Flutter mobile app (Android first) |
+| `infra/` | CloudFormation template for AWS |
+| `docs/` | Writeup |
 
 ## Setup
 
@@ -81,11 +83,23 @@ To report something you pass, press **Report**, then **Stopped vehicle** or **Ac
 
 Alerts are spoken in English or Hindi. Press the contacts icon to choose. Hindi needs a Hindi voice on the phone.
 
-To set up the SOS, press the contacts icon at the top and add your name and up to five email addresses. If a crash countdown runs out without **I'm OK**, the server sends them your location. Locally it only prints the message in the server log.
+To set up the SOS, press the contacts icon at the top and add your name and up to five email addresses. If a crash countdown runs out without **I'm OK**, the server sends them your location. Locally it only prints the message in the server log. On AWS it sends an email.
 
 To plan a route, press **Where to?** or **Directions** and search for a place or address, as in a maps app. You can also change where the route starts, or choose a place on the map. The route comes from OSRM through the server, with the number of crashes and stopped vehicles on it and the current weather along it from Open-Meteo, such as fog and how far you can see. The weather is only shown to you: warnings work the same in any weather. Start the trip, and a crash anywhere ahead on the route sends a quiet blue heads-up.
 
 If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<address>`.
+
+### AWS
+
+One command creates the server, database, logs and a $5 budget alert. First verify your email address in Amazon SES, in the same region.
+
+```bash
+aws cloudformation deploy --stack-name dhundh-kavach --template-file infra/template.yaml \
+  --capabilities CAPABILITY_IAM --parameter-overrides Email=<verified address>
+aws cloudformation describe-stacks --stack-name dhundh-kavach --query "Stacks[0].Outputs"
+```
+
+The second command shows the HTTPS address. It works about 10 minutes later, once the server has set itself up. Use it as `SERVER_URL` when you build the app. The server costs about $0.46 a day while it runs. To delete everything, run `aws cloudformation delete-stack --stack-name dhundh-kavach`.
 
 ## Credits and licences
 
@@ -98,6 +112,9 @@ If the server is not at http://localhost:3000, add `--dart-define=SERVER_URL=<ad
 | [dotenv](https://github.com/motdotla/dotenv) | Configuration | BSD-2-Clause |
 | [Unbounded](https://fonts.google.com/specimen/Unbounded), [Inter](https://fonts.google.com/specimen/Inter), [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono) | Fonts | OFL 1.1 |
 | [Leaflet](https://leafletjs.com) | Dashboard map | BSD-2-Clause |
+| [AWS SDK for JavaScript](https://github.com/aws/aws-sdk-js-v3) | DynamoDB and SES | Apache-2.0 |
+| [Caddy](https://caddyserver.com) | HTTPS on AWS, with certificates from [Let's Encrypt](https://letsencrypt.org) | Apache-2.0 |
+| [sslip.io](https://sslip.io) | Free name for the server's address | Apache-2.0 (software) |
 | [Flutter](https://flutter.dev) | Mobile app | BSD-3-Clause |
 | [flutter_map](https://pub.dev/packages/flutter_map) | App map | BSD-3-Clause |
 | [latlong2](https://pub.dev/packages/latlong2) | App coordinates | Apache-2.0 |
