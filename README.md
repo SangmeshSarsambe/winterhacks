@@ -8,7 +8,7 @@ It runs on AWS: see [how we use AWS](docs/WRITEUP.md).
 
 ## See it
 
-- **Demo video:** [watch on YouTube](https://youtu.be/S7tpvHCClKI)
+- **Demo video:** [watch on YouTube](https://youtu.be/D8PGI0jZKdQ)
 - **Android app:** [download the APK](https://github.com/SangmeshSarsambe/winterhacks/releases/latest/download/dhundh-kavach.apk), with [install steps](https://github.com/SangmeshSarsambe/winterhacks/releases/latest)
 - **Live dashboard:** [52-65-26-134.sslip.io](https://52-65-26-134.sslip.io)
 
