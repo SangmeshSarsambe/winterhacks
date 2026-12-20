@@ -6,6 +6,12 @@ When a vehicle brakes hard, stops suddenly or crashes, app users behind it on th
 
 It runs on AWS: see [how we use AWS](docs/WRITEUP.md).
 
+## See it
+
+- **Demo video:** [watch on YouTube](https://youtu.be/S7tpvHCClKI)
+- **Android app:** [download the APK](https://github.com/SangmeshSarsambe/winterhacks/releases/latest/download/dhundh-kavach.apk), with [install steps](https://github.com/SangmeshSarsambe/winterhacks/releases/latest)
+- **Live dashboard:** [52-65-26-134.sslip.io](https://52-65-26-134.sslip.io)
+
 ## Repository layout
 
 | Folder | Contents |
@@ -131,4 +137,7 @@ The second command shows the HTTPS address. It works about 10 minutes later, onc
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map tiles and road data, © OpenStreetMap contributors | ODbL 1.0 |
 | [OSRM](https://project-osrm.org) | Demo road line, from its public demo server | BSD-2-Clause |
 | [Photon](https://photon.komoot.io) by komoot | Place search, using OpenStreetMap data | Apache-2.0 (software), data ODbL |
+| [Three.js](https://threejs.org) | Animation in the demo video | MIT |
+| [Kokoro](https://github.com/hexgrad/kokoro) | Narration in the demo video | Apache-2.0 |
+| [Poppins](https://fonts.google.com/specimen/Poppins) | Font in the demo video | OFL 1.1 |
 | [Open-Meteo](https://open-meteo.com) | Weather along a planned route. Weather data by Open-Meteo.com | Data CC BY 4.0, free for non-commercial use |
