@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
@@ -12,6 +13,8 @@ import { getRouteWeather } from './weather.js';
 import { searchPlaces } from './places.js';
 import { sendSos } from './sos.js';
 import { restoreTrips, saveTrip } from './trips.js';
+
+setDefaultAutoSelectFamilyAttemptTimeout(config.connectAttemptMs);
 
 const app = express();
 const httpServer = createServer(app);

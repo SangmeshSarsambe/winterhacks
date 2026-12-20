@@ -14,6 +14,9 @@ export const config = {
   warnDistanceM: 1500, // always, as if in dense fog
   reminderDistanceM: 2000,
 
+  // Node gives up on each address after 250 ms, but Sydney to the routing server in Europe takes about 270 ms.
+  connectAttemptMs: 2000,
+
   // Routing (shared/events.md, GET /api/routes)
   routingProvider: process.env.ROUTING_PROVIDER ?? 'osrm',
   osrmUrl: process.env.OSRM_URL ?? 'https://router.project-osrm.org',
